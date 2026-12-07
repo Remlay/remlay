@@ -353,7 +353,7 @@ class InputModel {
     if (_sideButtonChannelInitialized) return;
     _sideButtonChannelInitialized = true;
 
-    const channel = MethodChannel('org.rustdesk.rustdesk/side_buttons');
+    const channel = MethodChannel('org.remlay.remlay/side_buttons');
     channel.setMethodCallHandler((call) async {
       if (call.method == 'onSideMouseButton') {
         final args = call.arguments as Map<dynamic, dynamic>;
@@ -883,6 +883,15 @@ class InputModel {
     bool iosCapsLock = false;
     if (isIOS && (e is KeyDownEvent || e is KeyRepeatEvent)) {
       iosCapsLock = _getIosCapsFromCharacter(e);
+    }
+
+    if (shouldIgnoreSynthesizedAndroidShiftDown(
+      isAndroid: isAndroid,
+      isKeyDown: e is KeyDownEvent,
+      synthesized: e.synthesized,
+      logicalKey: e.logicalKey,
+    )) {
+      return KeyEventResult.handled;
     }
 
     // Update cached modifier state before sending the event. The stale mobile

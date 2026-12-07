@@ -870,7 +870,7 @@ impl Client {
             // exchange, the offer is dropped and this becomes a punch without WebRTC, on a fresh
             // socket since the failed exchange may have consumed a message on this one. Degrade
             // to no WebRTC, never to WebRTC signalling in the clear.
-            match secure_tcp_required(&mut socket, &key).await {
+            match secure_for_webrtc_offer(&mut socket, &key, &rendezvous_server).await {
                 Ok(()) => exchanged = true,
                 Err(err) => {
                     log::warn!(
@@ -4477,6 +4477,42 @@ struct LoginErrorMsgBox {
     text: &'static str,
     link: &'static str,
     try_again: bool,
+}
+
+lazy_static::lazy_static! {
+    /// Rendezvous servers that offered no key exchange, and when that was seen.
+    static ref NO_KEY_EXCHANGE: Mutex<HashMap<String, Instant>> = Default::default();
+}
+
+/// `secure_tcp_required` for the socket that is about to carry a WebRTC offer, without its
+/// full read timeout. A server that does the exchange speaks first and at once, so a few
+/// seconds of silence already mean it is one from before the exchange, such as the stock
+/// open-source server, and with WebRTC on by default every connection through it would
+/// otherwise start with an 18 second wait. Such a server is remembered for a while, so
+/// later connections skip even the short wait.
+async fn secure_for_webrtc_offer(socket: &mut Stream, key: &str, server: &str) -> ResultType<()> {
+    const WAIT_MS: u64 = 3_000;
+    const REMEMBER: Duration = Duration::from_secs(600);
+    let known = NO_KEY_EXCHANGE
+        .lock()
+        .unwrap()
+        .get(server)
+        .map(|seen| seen.elapsed() < REMEMBER)
+        .unwrap_or(false);
+    if known {
+        bail!("the rendezvous server offered no key exchange earlier");
+    }
+    let result = match hbb_common::timeout(WAIT_MS, secure_tcp_required(socket, key)).await {
+        Ok(result) => result,
+        Err(_) => Err(anyhow!("no key exchange offered within {WAIT_MS}ms")),
+    };
+    if result.is_err() {
+        NO_KEY_EXCHANGE
+            .lock()
+            .unwrap()
+            .insert(server.to_owned(), Instant::now());
+    }
+    result
 }
 
 lazy_static::lazy_static! {

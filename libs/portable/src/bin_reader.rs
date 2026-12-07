@@ -288,18 +288,18 @@ mod tests {
 
     #[test]
     fn without_a_package_the_stock_payload_is_untouched() {
-        let embedded = parse(blob(&[("./rustdesk.exe", b"app")], "./rustdesk.exe")).unwrap();
+        let embedded = parse(blob(&[("./remlay.exe", b"app")], "./remlay.exe")).unwrap();
         let (files, exe) = merge(embedded, Default::default());
-        assert_eq!(exe, "./rustdesk.exe");
-        assert!(entry(&files, "./rustdesk.exe").is_some());
+        assert_eq!(exe, "./remlay.exe");
+        assert!(entry(&files, "./remlay.exe").is_some());
     }
 
     #[test]
     fn renames_the_stock_executable_to_the_package_name() {
         // x86: the big executable stays in the generic payload and only gets renamed.
         let embedded = parse(blob(
-            &[("./rustdesk.exe", b"app"), ("./sciter.dll", b"dll")],
-            "./rustdesk.exe",
+            &[("./remlay.exe", b"app"), ("./sciter.dll", b"dll")],
+            "./remlay.exe",
         ))
         .unwrap();
         let package = parse(blob(&[("./custom.txt", b"cfg")], "./acme.exe")).unwrap();
@@ -308,7 +308,7 @@ mod tests {
 
         assert_eq!(exe, "./acme.exe");
         assert!(entry(&files, "./acme.exe").is_some());
-        assert!(entry(&files, "./rustdesk.exe").is_none());
+        assert!(entry(&files, "./remlay.exe").is_none());
         // Untouched neighbours survive.
         assert_eq!(entry(&files, "./sciter.dll").unwrap().raw, b"dll");
         assert_eq!(entry(&files, "./custom.txt").unwrap().raw, b"cfg");
@@ -322,7 +322,7 @@ mod tests {
                 ("./data/flutter_assets/assets/icon.ico", b"stock-icon"),
                 ("./librustdesk.dll", b"core"),
             ],
-            "./rustdesk.exe",
+            "./remlay.exe",
         ))
         .unwrap();
         let package = parse(blob(

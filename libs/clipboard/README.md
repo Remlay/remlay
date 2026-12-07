@@ -139,7 +139,7 @@ the FUSE server will figure out the file system tree and rearrange its content.
 
   ```text
   UNIX
-  /usr/bin/rustdesk
+  /usr/bin/remlay
   ->
   DOS
   \usr\bin\rustdesk

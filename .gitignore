@@ -22,7 +22,7 @@ sciter.dll
 src/bridge_generated.rs
 src/bridge_generated.io.rs
 *deb
-rustdesk
+remlay
 *.cache
 # appimage
 appimage/AppDir
@@ -60,3 +60,5 @@ flutter/web/
 /third_party/libdrmtap/
 # Local git worktrees
 .worktrees/
+# logo masters for res/rebrand/gen_icons.py
+!res/rebrand/logo/*.svg

@@ -601,6 +601,7 @@ pub fn cursor_data_message(id: u64) -> Option<Arc<Message>> {
 lazy_static::lazy_static! {
     static ref WAYLAND_CLIPBOARD_INPUT_RECORDS: Arc<Mutex<Vec<(Instant, String)>>> =
         Default::default();
+    static ref PASTE_CLIPBOARD_RESTORE: Mutex<PasteClipboardRestore> = Default::default();
 }
 
 #[inline]
@@ -2049,22 +2050,100 @@ fn set_clipboard_content(text: &str) -> bool {
 
 /// Set clipboard content for paste operation (sync version for use in blocking contexts).
 ///
-/// Note: The original clipboard content is intentionally NOT restored after paste.
-/// Restoring clipboard could cause race conditions where subsequent keystrokes
-/// might accidentally paste the old clipboard content instead of the intended input.
-/// This trade-off prioritizes input reliability over preserving clipboard state.
+/// What the clipboard held before is put back once the pastes have stopped for
+/// `CLIPBOARD_RESTORE_DELAY`, see `PasteClipboardRestore`.
 #[cfg(target_os = "linux")]
 #[inline]
 pub(super) fn set_clipboard_for_paste_sync(text: &str) -> bool {
     let record = record_wayland_clipboard_input_for_sync_filter(text);
+    let mut restore = PASTE_CLIPBOARD_RESTORE.lock().unwrap();
+    restore.before_paste();
     if !set_clipboard_content(text) {
         if let Some(record) = record {
             rollback_wayland_clipboard_input_record(record);
         }
         return false;
     }
+    restore.after_paste(text);
+    drop(restore);
     std::thread::sleep(std::time::Duration::from_millis(CLIPBOARD_SYNC_DELAY_MS));
     true
+}
+
+/// How long after the last paste of injected text the clipboard gets its previous content
+/// back. Nothing tells us when the application has read the pasted text, and a restore that
+/// comes first makes it insert the previous content instead, so this is far above
+/// `CLIPBOARD_SYNC_DELAY_MS`.
+#[cfg(target_os = "linux")]
+const CLIPBOARD_RESTORE_DELAY: Duration = Duration::from_millis(1000);
+
+/// The clipboard content that pastes of injected text have replaced and not yet put back.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct PasteClipboardRestore {
+    backup: Option<crate::clipboard::PasteClipboardBackup>,
+    /// The injected text the clipboard holds in place of `backup`.
+    pasted: String,
+    /// Set while `restore_clipboard_after_pastes` is waiting for the pastes to stop.
+    due: Option<Instant>,
+}
+
+#[cfg(target_os = "linux")]
+impl PasteClipboardRestore {
+    fn before_paste(&mut self) {
+        // In a run of pastes the clipboard holds the previous one, which is not worth
+        // keeping, unless someone copied something in between.
+        if self.due.is_some()
+            && crate::clipboard::clipboard_holds_pasted_text_sync(&self.pasted)
+        {
+            return;
+        }
+        self.backup = crate::clipboard::backup_clipboard_for_paste_sync();
+    }
+
+    fn after_paste(&mut self, text: &str) {
+        if self.backup.is_none() {
+            return;
+        }
+        self.pasted = text.to_owned();
+        let waiting = self
+            .due
+            .replace(Instant::now() + CLIPBOARD_RESTORE_DELAY)
+            .is_some();
+        if !waiting {
+            std::thread::spawn(restore_clipboard_after_pastes);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn restore_clipboard_after_pastes() {
+    loop {
+        let mut restore = PASTE_CLIPBOARD_RESTORE.lock().unwrap();
+        let wait = restore
+            .due
+            .map(|due| due.saturating_duration_since(Instant::now()))
+            .unwrap_or_default();
+        if !wait.is_zero() {
+            drop(restore);
+            std::thread::sleep(wait);
+            continue;
+        }
+        restore.due = None;
+        // The lock stays held: a paste that starts now must wait, or its text would be replaced.
+        if let Some(backup) = restore.backup.take() {
+            if let Some(text) = backup.text() {
+                // Same as for the pasted text, in case the owner marker does not survive.
+                record_wayland_clipboard_input_for_sync_filter(text);
+            }
+            crate::clipboard::restore_clipboard_after_paste_sync(
+                backup,
+                &restore.pasted,
+                crate::clipboard::ClipboardSide::Host,
+            );
+        }
+        return;
+    }
 }
 
 /// Check if a character is ASCII printable (0x20-0x7E).
@@ -2084,7 +2163,7 @@ fn input_char_via_clipboard_server(en: &mut Enigo, chr: char) {
 /// Input text via clipboard + Shift+Insert in server process.
 /// Shift+Insert is more universal than Ctrl+V, works in both GUI apps and terminals.
 ///
-/// Note: Clipboard content is NOT restored after paste - see `set_clipboard_for_paste_sync` for rationale.
+/// Note: The previous clipboard content is put back later - see `set_clipboard_for_paste_sync`.
 #[cfg(target_os = "linux")]
 fn input_text_via_clipboard_server(en: &mut Enigo, text: &str) {
     if text.is_empty() {

@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "android"))]
 use arboard::{ClipboardData, ClipboardFormat};
 #[cfg(target_os = "linux")]
-use arboard::{LinuxClipboardKind, SetExtLinux};
+use arboard::{GetExtLinux, LinuxClipboardKind, SetExtLinux};
 use hbb_common::{bail, log, ResultType};
 use base::message_proto::*;
 use std::{
@@ -26,7 +26,7 @@ pub fn is_sync_clipboard_between_sessions_enabled() -> bool {
 }
 
 // This format is used to store the flag in the clipboard.
-const RUSTDESK_CLIPBOARD_OWNER_FORMAT: &'static str = "dyn.com.rustdesk.owner";
+const RUSTDESK_CLIPBOARD_OWNER_FORMAT: &'static str = "dyn.com.remlay.owner";
 
 // Add special format for Excel XML Spreadsheet
 const CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET: &'static str = "XML Spreadsheet";
@@ -302,6 +302,91 @@ pub fn set_text_clipboard_with_owner_sync(text: &str, side: ClipboardSide) -> Re
     clipboard_ctx.set_with_owner_marker_for_linux(&data)
 }
 
+/// The selections `set_text_clipboard_with_owner_sync` replaces.
+#[cfg(target_os = "linux")]
+const PASTE_SELECTIONS: [LinuxClipboardKind; 2] =
+    [LinuxClipboardKind::Clipboard, LinuxClipboardKind::Primary];
+
+#[cfg(target_os = "linux")]
+const PASTE_RESTORE_ERROR_LOG_INTERVAL: Duration = Duration::from_secs(5);
+
+/// What the selections held before text was put on them for a paste.
+#[cfg(target_os = "linux")]
+pub struct PasteClipboardBackup {
+    selections: Vec<(LinuxClipboardKind, Vec<ClipboardData>)>,
+}
+
+#[cfg(target_os = "linux")]
+impl PasteClipboardBackup {
+    /// The text this puts back on the clipboard.
+    pub fn text(&self) -> Option<&str> {
+        self.selections
+            .iter()
+            .filter(|(kind, _)| matches!(kind, LinuxClipboardKind::Clipboard))
+            .flat_map(|(_, data)| data)
+            .find_map(|c| match c {
+                ClipboardData::Text(text) => Some(text.as_str()),
+                _ => None,
+            })
+    }
+}
+
+/// Reads what `set_text_clipboard_with_owner_sync` is about to replace. `None` when the
+/// selections hold nothing that can be put back.
+#[cfg(target_os = "linux")]
+pub fn backup_clipboard_for_paste_sync() -> Option<PasteClipboardBackup> {
+    let mut ctx = CLIPBOARD_CTX.lock().unwrap();
+    if ctx.is_none() {
+        *ctx = ClipboardContext::new().ok();
+    }
+    let ctx = ctx.as_mut()?;
+    let selections: Vec<_> = PASTE_SELECTIONS
+        .into_iter()
+        .map(|kind| (kind, ctx.get_selection_for_backup(kind)))
+        .filter(|(_, data)| !data.is_empty())
+        .collect();
+    (!selections.is_empty()).then_some(PasteClipboardBackup { selections })
+}
+
+/// Whether the clipboard still holds `text`, which a paste put there.
+#[cfg(target_os = "linux")]
+pub fn clipboard_holds_pasted_text_sync(text: &str) -> bool {
+    CLIPBOARD_CTX.lock().unwrap().as_mut().map_or(false, |ctx| {
+        ctx.selection_text_is(LinuxClipboardKind::Clipboard, text)
+    })
+}
+
+/// Puts `backup` back on every selection that still holds `pasted`. A selection that
+/// holds anything else was changed after the paste, by the user or by the peer, and is
+/// left alone.
+#[cfg(target_os = "linux")]
+pub fn restore_clipboard_after_paste_sync(
+    backup: PasteClipboardBackup,
+    pasted: &str,
+    side: ClipboardSide,
+) {
+    let mut ctx = CLIPBOARD_CTX.lock().unwrap();
+    let Some(ctx) = ctx.as_mut() else {
+        return;
+    };
+    for (kind, data) in backup.selections {
+        if !ctx.selection_text_is(kind, pasted) {
+            continue;
+        }
+        // Without the marker the clipboard services would send this to the peer as a new copy.
+        let data = append_owner_marker(data, side);
+        if let Err(e) = ctx.set_selection(kind, &data) {
+            hbb_common::throttled_log!(
+                PASTE_RESTORE_ERROR_LOG_INTERVAL,
+                warn,
+                "Failed to restore the {:?} selection after a paste: {}",
+                kind,
+                e
+            );
+        }
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 pub fn update_clipboard(multi_clipboards: Vec<Clipboard>, side: ClipboardSide) {
     std::thread::spawn(move || {
@@ -471,6 +556,47 @@ impl ClipboardContext {
         Ok(())
     }
 
+    #[cfg(target_os = "linux")]
+    fn get_selection_for_backup(&mut self, kind: LinuxClipboardKind) -> Vec<ClipboardData> {
+        let _lock = ARBOARD_MTX.lock().unwrap();
+        let data = match self.inner.get().clipboard(kind).formats(SUPPORTED_FORMATS) {
+            Ok(data) => data,
+            Err(e) => {
+                log::trace!("Failed to back up the {:?} selection: {}", kind, e);
+                return Vec::new();
+            }
+        };
+        data.into_iter()
+            .filter(|c| match c {
+                ClipboardData::None => false,
+                ClipboardData::Text(text) => !text.is_empty(),
+                ClipboardData::Special((s, _)) => s != RUSTDESK_CLIPBOARD_OWNER_FORMAT,
+                _ => true,
+            })
+            .collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn selection_text_is(&mut self, kind: LinuxClipboardKind, text: &str) -> bool {
+        let _lock = ARBOARD_MTX.lock().unwrap();
+        self.inner
+            .get()
+            .clipboard(kind)
+            .text()
+            .map_or(false, |current| current == text)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set_selection(
+        &mut self,
+        kind: LinuxClipboardKind,
+        data: &[ClipboardData],
+    ) -> ResultType<()> {
+        let _lock = ARBOARD_MTX.lock().unwrap();
+        self.inner.set().clipboard(kind).formats(data)?;
+        Ok(())
+    }
+
     #[cfg(all(feature = "unix-file-copy-paste", target_os = "macos"))]
     fn get_file_urls_set_by_rustdesk(
         data: Vec<ClipboardData>,
@@ -521,7 +647,7 @@ impl ClipboardContext {
                 #[cfg(target_os = "macos")]
                 let is_kde_x11 = false;
                 let clear_holder_text = if is_kde_x11 {
-                    "RustDesk placeholder to clear the file clipboard"
+                    "Remlay placeholder to clear the file clipboard"
                 } else {
                     ""
                 }

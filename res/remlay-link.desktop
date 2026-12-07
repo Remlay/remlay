@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Remlay
+NoDisplay=true
+MimeType=x-scheme-handler/remlay;
+TryExec=remlay
+Exec=remlay %u
+Icon=remlay
+Terminal=false
+Type=Application
+StartupNotify=false
+StartupWMClass=remlay

@@ -47,7 +47,7 @@ SCRIPTDIR="$(dirname "${SCRIPTDIR}")"
 # Check if vcpkg.json is one level up - in root directory of RD
 
 if [ ! -f "${SCRIPTDIR}/../vcpkg.json" ]; then
-	echo "ERROR: Can not find vcpkg.json in RustDesk top-level directory" 1>&2
+	echo "ERROR: Can not find vcpkg.json in Remlay top-level directory" 1>&2
 	exit 1
 fi
 

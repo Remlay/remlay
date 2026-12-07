@@ -31,6 +31,64 @@ void main() {
     });
   });
 
+  group('shouldIgnoreSynthesizedAndroidShiftDown', () {
+    test('ignores the Shift press Android makes up from a meta state', () {
+      for (final key in [
+        LogicalKeyboardKey.shiftLeft,
+        LogicalKeyboardKey.shiftRight,
+      ]) {
+        expect(
+          shouldIgnoreSynthesizedAndroidShiftDown(
+            isAndroid: true,
+            isKeyDown: true,
+            synthesized: true,
+            logicalKey: key,
+          ),
+          isTrue,
+        );
+      }
+    });
+
+    test('keeps real presses, releases, other keys and other platforms', () {
+      expect(
+        shouldIgnoreSynthesizedAndroidShiftDown(
+          isAndroid: true,
+          isKeyDown: true,
+          synthesized: false,
+          logicalKey: LogicalKeyboardKey.shiftLeft,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldIgnoreSynthesizedAndroidShiftDown(
+          isAndroid: true,
+          isKeyDown: false,
+          synthesized: true,
+          logicalKey: LogicalKeyboardKey.shiftRight,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldIgnoreSynthesizedAndroidShiftDown(
+          isAndroid: true,
+          isKeyDown: true,
+          synthesized: true,
+          logicalKey: LogicalKeyboardKey.controlLeft,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldIgnoreSynthesizedAndroidShiftDown(
+          isAndroid: false,
+          isKeyDown: true,
+          synthesized: true,
+          logicalKey: LogicalKeyboardKey.shiftRight,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('shouldApplyTerminalInputModifiers', () {
     test('rejects terminal control bytes and multi-character sequences', () {
       for (final input in ['\x00', '\x03', '\t', '\n', '\r', '\x1B', '\x7F']) {

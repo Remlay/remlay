@@ -82,6 +82,20 @@ mod webrtc {
         (threads as f64).log2().ceil() as _
     }
 
+    /// The most tile columns, as a power of two, that every level a picture of this size can
+    /// be signalled at allows: 4 up to level 2.1, 6 up to 3.1 and 8 above (AV1 spec, A.3).
+    /// libaom picks the level from the picture size and does not raise it for the tiles, so
+    /// more columns than this make a stream that breaks its own level, and a decoder that
+    /// checks, such as a browser's, refuses its key frames.
+    fn max_tile_columns_log2(width: u32, height: u32) -> std::os::raw::c_uint {
+        // Level 3.1's MaxPicSize. Below it the limit is 6 at most, which 8 columns can exceed.
+        if width * height > 1376 * 774 {
+            3
+        } else {
+            2
+        }
+    }
+
     fn get_super_block_size(width: u32, height: u32, threads: u32) -> aom_superblock_size_t {
         use aom_superblock_size::*;
         let resolution = width * height;
@@ -163,7 +177,11 @@ mod webrtc {
         } else {
             AV1E_SET_TILE_COLUMNS
         };
-        call_ctl!(ctx, tile_set, tile_log2(cfg.g_threads));
+        call_ctl!(
+            ctx,
+            tile_set,
+            tile_log2(cfg.g_threads).min(max_tile_columns_log2(cfg.g_w, cfg.g_h))
+        );
         call_ctl!(ctx, AV1E_SET_ROW_MT, 1);
         call_ctl!(ctx, AV1E_SET_ENABLE_OBMC, 0);
         call_ctl!(ctx, AV1E_SET_NOISE_SENSITIVITY, 0);
@@ -198,6 +216,20 @@ mod webrtc {
         call_ctl!(ctx, AV1E_SET_MAX_REFERENCE_FRAMES, 3);
 
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::max_tile_columns_log2;
+
+        #[test]
+        fn tile_columns_stay_within_the_level_of_the_picture_size() {
+            // Levels 2.1 and 3.1 allow 4 and 6 columns: 8 threads must not get 8 of them.
+            assert_eq!(max_tile_columns_log2(640, 360), 2);
+            assert_eq!(max_tile_columns_log2(1280, 800), 2);
+            // From level 4.0 on, 8 are allowed.
+            assert_eq!(max_tile_columns_log2(1920, 1080), 3);
+        }
     }
 }
 

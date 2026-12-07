@@ -45,6 +45,28 @@ bool shouldReleaseStaleMobileShift({
   return true;
 }
 
+/// Returns true for a Shift press that the Android engine made up to match a
+/// key event's meta state, which must not reach the remote.
+///
+/// A soft keyboard reports Shift in the meta state for as long as its own
+/// Shift is latched, with no key held. The engine turns that into a
+/// synthesized Shift press, on the other Shift when the keyboard's own Shift
+/// key-up still carries the bit, and releases it only at a later key event
+/// that reports Shift off. Text the keyboard commits in between is not a key
+/// event, so the remote would keep Shift down while the user just types.
+bool shouldIgnoreSynthesizedAndroidShiftDown({
+  required bool isAndroid,
+  required bool isKeyDown,
+  required bool synthesized,
+  required LogicalKeyboardKey logicalKey,
+}) {
+  if (!isAndroid || !isKeyDown || !synthesized) {
+    return false;
+  }
+  return logicalKey == LogicalKeyboardKey.shiftLeft ||
+      logicalKey == LogicalKeyboardKey.shiftRight;
+}
+
 /// Applies the terminal Ctrl/Alt one-shot modifiers to a single input payload.
 ///
 String applyTerminalInputModifiers(
