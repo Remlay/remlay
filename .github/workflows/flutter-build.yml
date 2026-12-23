@@ -204,6 +204,28 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # The runner images no longer come with `unzip`, which flutter-action's setup.sh calls as
+      # `unzip -q -o ARCHIVE -d DIR` without noticing that it failed. Windows' own tar reads zip.
+      - name: Provide unzip
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/unzip"
+          cat > "$RUNNER_TEMP/unzip/unzip" <<'EOF'
+          #!/bin/bash
+          dir=.
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dir="$2"; shift ;;
+              -*) ;;
+              *) archive="$1" ;;
+            esac
+            shift
+          done
+          mkdir -p "$dir" && exec /c/Windows/System32/tar.exe -xf "$archive" -C "$dir"
+          EOF
+          chmod +x "$RUNNER_TEMP/unzip/unzip"
+          command -v unzip || cygpath -w "$RUNNER_TEMP/unzip" >> "$GITHUB_PATH"
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
@@ -641,7 +663,8 @@ jobs:
           curl -LJ -o ./Release/sciter.dll https://github.com/c-smile/sciter-sdk/raw/master/bin.win/x32/sciter.dll
           echo "output_folder=./Release" >> $GITHUB_OUTPUT
           curl -LJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
-          unzip usbmmidd_v2.zip
+          # The runner image has no `unzip`; Windows' own tar reads zip.
+          /c/Windows/System32/tar.exe -xf usbmmidd_v2.zip
           # Do not remove x64 files, because the user may run the 32bit version on a 64bit system.
           # Do not remove ./usbmmidd_v2/deviceinstaller64.exe, as x86 exe cannot install and uninstall drivers when running on x64,
           # we need the x64 exe to install and uninstall the driver.
@@ -864,7 +887,7 @@ jobs:
             }
           - {
               target: aarch64-apple-darwin,
-              os: macos-14,
+              os: macos-15,
               # extra-build-args: "--disable-flutter-texture-render", # disable this for mac, because we see a lot of users reporting flickering both on arm and x64, and we can not confirm if texture rendering has better performance if htere is no vram, https://github.com/rustdesk/rustdesk/issues/6296
               extra-build-args: "--screencapturekit",
               extra-cargo-features: ",screencapturekit",
@@ -919,7 +942,12 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          brew install create-dmg
+          # Homebrew has no Intel build of llvm any more and compiles it for hours. Only its
+          # libclang is needed, for bindgen, which finds the one that comes with Xcode.
+          if [ "${{ matrix.job.arch }}" = "aarch64" ]; then
+              brew install llvm
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
