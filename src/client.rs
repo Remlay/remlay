@@ -212,24 +212,45 @@ impl Drop for OffererGuard {
     }
 }
 
+/// How long `race_transports_prefer_webrtc` holds a relayed result, by the side it came from.
+#[derive(Clone, Copy)]
+struct RaceWindows {
+    /// The relay is up and WebRTC, direct or through TURN, may still replace it.
+    for_webrtc_ms: u64,
+    /// The WebRTC side came back relayed and only a direct connection would be better.
+    for_direct_ms: u64,
+}
+
+impl From<u64> for RaceWindows {
+    fn from(ms: u64) -> Self {
+        Self {
+            for_webrtc_ms: ms,
+            for_direct_ms: ms,
+        }
+    }
+}
+
 /// Race WebRTC against the other transports, preferring P2P: `select_ok` would always pick the
 /// relay, whose TCP connect beats ICE + DTLS + SCTP by an order of magnitude. An `is_p2p` result
 /// wins outright; a relayed one — from either side, since `webrtc_fut` is a whole punch attempt
-/// that can also end in a relay — is held for `window_ms` to give the other side a chance.
+/// that can also end in a relay — is held for its window to give the other side a chance. Between
+/// two relayed results the WebRTC side's is kept: relaying goes through TURN where it can, and
+/// the RustDesk relay is what is left where it cannot.
 ///
 /// `others` must be non-empty (`select_ok` requires it).
 async fn race_transports_prefer_webrtc<'a, T: 'a>(
     webrtc_fut: BoxFuture<'a, ResultType<T>>,
     others: Vec<BoxFuture<'a, ResultType<T>>>,
-    window_ms: u64,
+    windows: impl Into<RaceWindows>,
     is_p2p: impl Fn(&T) -> bool,
 ) -> ResultType<T> {
+    let windows = windows.into();
     let mut webrtc_fut = Some(webrtc_fut);
     let mut others_fut = Some(select_ok(others));
     let mut held: Option<T> = None;
     let mut webrtc_err: Option<hbb_common::anyhow::Error> = None;
     let mut others_err: Option<hbb_common::anyhow::Error> = None;
-    let window = tokio::time::sleep(Duration::from_millis(window_ms));
+    let window = tokio::time::sleep(Duration::from_millis(windows.for_webrtc_ms));
     tokio::pin!(window);
     let mut window_started = false;
     loop {
@@ -249,12 +270,13 @@ async fn race_transports_prefer_webrtc<'a, T: 'a>(
                     // can end in a relay of its own. Committing that immediately would preempt a
                     // direct punch still in flight on the other branch — the exact inversion this
                     // function exists to prevent — so hold it on the same terms as any relay.
+                    // A relay already held gives way to it, and the wait only ever gets shorter.
                     Ok(conn) => {
-                        if held.is_none() {
-                            held = Some(conn);
-                            window.as_mut().reset(
-                                Instant::now() + Duration::from_millis(window_ms),
-                            );
+                        held = Some(conn);
+                        let deadline =
+                            Instant::now() + Duration::from_millis(windows.for_direct_ms);
+                        if !window_started || deadline < window.deadline() {
+                            window.as_mut().reset(deadline);
                             window_started = true;
                         }
                     }
@@ -295,13 +317,14 @@ async fn race_transports_prefer_webrtc<'a, T: 'a>(
                         // Relayed: commit now only if nothing direct can still arrive. If a
                         // direct attempt is still in flight (here or in `unfinished`), hold it
                         // and keep racing for the preference window instead of discarding them.
+                        // One held by then came from the WebRTC side, which is preferred.
                         if webrtc_fut.is_none() && unfinished.is_empty() {
-                            return Ok(conn);
+                            return Ok(held.take().unwrap_or(conn));
                         }
                         if held.is_none() {
                             held = Some(conn);
                             window.as_mut().reset(
-                                Instant::now() + Duration::from_millis(window_ms),
+                                Instant::now() + Duration::from_millis(windows.for_webrtc_ms),
                             );
                             window_started = true;
                         }
@@ -520,6 +543,12 @@ impl Client {
         } else {
             None
         };
+        // The heartbeat runs in the server process, so the ICE servers it receives, and the TURN
+        // credentials it renews in them, reach this process's options only when asked for.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if crate::get_webrtc_enabled() {
+            crate::ipc::get_options_async().await;
+        }
         // WebRTC uses its own ICE sockets and does not depend on the legacy UDP punch socket.
         // When this request carries an offer, `_start_inner` keeps its rendezvous socket solely
         // for trickle signaling; a separate offer-less request owns any TCP punch attempt.
@@ -585,7 +614,7 @@ impl Client {
             return race_transports_prefer_webrtc(
                 preferred_fut,
                 vec![fallback_fut],
-                Self::relay_fallback_delay_ms(),
+                Self::relay_race_windows(),
                 |result| result.0 .1,
             )
             .await;
@@ -633,7 +662,12 @@ impl Client {
     /// relay without a noticeable wait. The same role RFC 8305 calls a connection attempt delay.
     const RELAY_FALLBACK_DELAY_MS: u64 = 2500;
 
-    /// The delay as the user configured it, falling back to `RELAY_FALLBACK_DELAY_MS`. The
+    /// The same with a TURN server configured, where relaying is WebRTC's to do and the RustDesk
+    /// relay only covers for it. ICE nominates a TURN pair late, after giving a direct one its
+    /// chance, and DTLS and SCTP then run over the longer path.
+    const TURN_FALLBACK_DELAY_MS: u64 = 4000;
+
+    /// The delay as the user configured it, falling back to the defaults above. The
     /// settings field holds seconds, which is what a user reasons about; everything here is
     /// milliseconds. Unparseable, zero or negative all mean "unset", so clearing the field
     /// restores the default instead of collapsing the delay and handing every race to the
@@ -644,7 +678,18 @@ impl Client {
             .parse::<f64>()
         {
             Ok(secs) if secs.is_finite() && secs > 0.0 => (secs * 1000.0).round() as u64,
+            _ if WebRTCStream::has_turn_server() => Self::TURN_FALLBACK_DELAY_MS,
             _ => Self::RELAY_FALLBACK_DELAY_MS,
+        }
+    }
+
+    /// A session already relayed over WebRTC has had ICE look for a direct pair, so it does not
+    /// wait the longer TURN delay out for the other direct attempts.
+    fn relay_race_windows() -> RaceWindows {
+        let for_webrtc_ms = Self::relay_fallback_delay_ms();
+        RaceWindows {
+            for_webrtc_ms,
+            for_direct_ms: for_webrtc_ms.min(Self::RELAY_FALLBACK_DELAY_MS),
         }
     }
 
@@ -1163,26 +1208,22 @@ impl Client {
                                 Ok((Stream::WebRTC(raced), None, "WebRTC", !relayed))
                             }
                             .boxed();
-                            if interface.is_policy_relay() {
-                                // Relay-only WebRTC can use only TURN, so it has no P2P advantage
-                                // over the RustDesk relay. Take the first successful relay instead
-                                // of delaying an already-ready result for the preference window.
-                                // Policy, not force_relay: under ws the offer is full ICE and a
-                                // direct path is exactly what the preference window exists for.
-                                connect_futures.push(webrtc_fut);
-                                select_ok(connect_futures).await.map(|r| r.0)
-                            } else {
-                                // The peer answered WebRTC: prefer P2P. The relay result is held
-                                // for the preference window so WebRTC can win even though a relay
-                                // TCP connect completes much faster than ICE + DTLS setup.
-                                race_transports_prefer_webrtc(
-                                    webrtc_fut,
-                                    connect_futures,
-                                    Self::relay_fallback_delay_ms(),
-                                    |result| result.3,
-                                )
-                                .await
-                            }
+                            // The peer answered WebRTC: prefer it. The relay result is held for
+                            // the preference window so WebRTC can win even though a relay TCP
+                            // connect completes much faster than ICE + DTLS setup.
+                            //
+                            // Relay-only WebRTC can use only TURN, and that is the relay to use by
+                            // default, so it wins outright: under this policy nothing direct can
+                            // still arrive. Policy, not force_relay: under ws the offer is full
+                            // ICE and a TURN pair still waits for a direct one.
+                            let policy_relay = interface.is_policy_relay();
+                            race_transports_prefer_webrtc(
+                                webrtc_fut,
+                                connect_futures,
+                                Self::relay_race_windows(),
+                                |result| result.3 || (policy_relay && result.2 == "WebRTC"),
+                            )
+                            .await
                         } else {
                             // Run all connection attempts concurrently, take the first success.
                             select_ok(connect_futures).await.map(|r| r.0)
@@ -1524,7 +1565,7 @@ impl Client {
                 race_transports_prefer_webrtc(
                     webrtc_fut,
                     direct_futures,
-                    Self::relay_fallback_delay_ms(),
+                    Self::relay_race_windows(),
                     |r| r.3,
                 )
                 .await
@@ -5569,7 +5610,7 @@ async fn udp_nat_connect(
 
 #[cfg(test)]
 mod webrtc_race_tests {
-    use super::race_transports_prefer_webrtc;
+    use super::{race_transports_prefer_webrtc, RaceWindows};
     use hbb_common::{
         anyhow::anyhow,
         futures::future::{BoxFuture, FutureExt},
@@ -5751,6 +5792,43 @@ mod webrtc_race_tests {
         .await
         .unwrap();
         assert_eq!(got, "ipv6");
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    // TURN and the relay are both relayed; whichever lands first, TURN carries the session.
+    #[tokio::test]
+    async fn turn_kept_over_relay_in_either_order() {
+        for (turn_ms, relay_ms) in [(10, 60), (60, 10)] {
+            let start = Instant::now();
+            let got = race_transports_prefer_webrtc(
+                ok_after(turn_ms, "turn"),
+                vec![ok_after(relay_ms, "relay"), err_after(100, "ipv6 dead")],
+                60_000,
+                NOT_P2P,
+            )
+            .await
+            .unwrap();
+            assert_eq!(got, "turn");
+            assert!(start.elapsed() < Duration::from_secs(5));
+        }
+    }
+
+    // The long window is the relay waiting for TURN. Once TURN is up, only the short one is left.
+    #[tokio::test]
+    async fn turn_does_not_wait_out_the_relay_window() {
+        let start = Instant::now();
+        let got = race_transports_prefer_webrtc(
+            ok_after(50, "turn"),
+            vec![ok_after(10, "relay"), ok_after(60_000, "ipv6")],
+            RaceWindows {
+                for_webrtc_ms: 60_000,
+                for_direct_ms: 100,
+            },
+            NOT_P2P,
+        )
+        .await
+        .unwrap();
+        assert_eq!(got, "turn");
         assert!(start.elapsed() < Duration::from_secs(5));
     }
 
