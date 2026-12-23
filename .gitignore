@@ -62,3 +62,4 @@ flutter/web/
 .worktrees/
 # logo masters for res/rebrand/gen_icons.py
 !res/rebrand/logo/*.svg
+!res/logo-header-dark.svg

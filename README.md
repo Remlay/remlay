@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="res/logo-header.svg" alt="Remlay" width="360"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="res/logo-header-dark.svg">
+    <img src="res/logo-header.svg" alt="Remlay" width="360">
+  </picture><br>
   [<a href="docs/README-ZH.md">中文</a>]
 </p>
 

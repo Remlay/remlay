@@ -4,15 +4,18 @@
     python3 res/rebrand/gen_icons.py [--server ../remlay-server]
 
 Masters:
-    logo/icon.svg    the app icon, rounded square with the glyph
-    logo/glyph.svg   the glyph alone in black, recoloured where needed
+    logo/icon.svg      the app icon, rounded square with the glyph
+    logo/glyph.svg     the glyph alone in black, recoloured where needed
+    logo/wordmark.svg  the name set in Geist SemiBold, 100 units to the em, as
+                       outlines with the baseline at y=0
 
-To change the logo, replace those two files (keep the 512x512 viewBox) and run
-this again. Needs rsvg-convert, ImageMagick (`magick`) and, for the wordmark,
-inkscape.
+To change the logo, replace those files (keep the 512x512 viewBox of the first
+two and draw the glyph with plain <path d> only) and run this again. Needs
+rsvg-convert and ImageMagick (`magick`).
 """
 
 import argparse
+import base64
 import glob
 import os
 import re
@@ -25,9 +28,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 LOGO = os.path.join(HERE, "logo")
-BRAND = "#12b0a6"
-WORDMARK = "Remlay"
-WORDMARK_FONT = "Noto Sans"
+INK = "#0b2b33"
 
 TMP = tempfile.mkdtemp(prefix="remlay-icons-")
 
@@ -53,6 +54,10 @@ def svg_inner(svg):
 
 ICON_SVG = read(os.path.join(LOGO, "icon.svg"))
 GLYPH_SVG = read(os.path.join(LOGO, "glyph.svg"))
+WORDMARK_SVG = read(os.path.join(LOGO, "wordmark.svg"))
+BACKGROUND_RECT = re.search(r'<rect [^>]*rx="116"[^>]*/>', ICON_SVG).group(0)
+BACKGROUND = re.search(r'fill="([^"]+)"', BACKGROUND_RECT).group(1)
+FOREGROUND_SVG = ICON_SVG.replace(BACKGROUND_RECT, "")
 
 
 def glyph_svg(color):
@@ -110,31 +115,58 @@ def icns(out):
         f.write(b"icns" + struct.pack(">I", len(body) + 8) + body)
 
 
-def wordmark(icon_height, text_size, gap, out, text_color="#0b2b33"):
-    """Icon and name side by side, with the text converted to outlines."""
-    text_width = int(text_size * 0.62 * len(WORDMARK))
-    width = icon_height + gap + text_width
-    scale = icon_height / 512
-    src = os.path.join(TMP, "wordmark.svg")
+def wordmark(icon_height, text_size, gap, baseline, out, text_color=INK):
+    """Icon and name side by side."""
+    x, _, text_width, _ = map(float, re.search(r'viewBox="([^"]+)"', WORDMARK_SVG).group(1).split())
+    scale = text_size / 100
+    width = round(icon_height + gap + (text_width - x) * scale)
     write(
-        src,
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">'
-        '<g transform="scale(%s)">%s</g>'
-        '<text x="%d" y="%s" font-family="%s" font-weight="700" font-size="%d" fill="%s">%s</text>'
-        "</svg>"
+        out,
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">\n'
+        '  <title>Remlay</title>\n'
+        '  <g transform="scale(%s)">%s</g>\n'
+        '  <g transform="translate(%s %s) scale(%s)">%s</g>\n'
+        "</svg>\n"
         % (
-            width, icon_height, width, icon_height, scale, svg_inner(ICON_SVG),
-            icon_height + gap, icon_height * 0.5 + text_size * 0.36, WORDMARK_FONT,
-            text_size, text_color, WORDMARK,
+            width, icon_height, width, icon_height, icon_height / 512, svg_inner(ICON_SVG),
+            icon_height + gap, baseline, scale,
+            svg_inner(WORDMARK_SVG).replace("#000", text_color),
         ),
     )
-    if shutil.which("inkscape"):
-        run(
-            "inkscape", src, "--export-text-to-path", "--export-area-drawing",
-            "--export-plain-svg", "--export-filename=" + out,
-        )
-    else:
-        shutil.copy(src, out)
+
+
+def floating_window(out):
+    """Android's floating button: the glyph on a white disc, as a vector drawable."""
+    scale = 0.05
+    offset = 16 - 256 * scale
+    paths = "".join(
+        '        <path android:fillColor="%s" android:pathData="%s"/>\n' % (color, d)
+        for d, color in re.findall(r'<path d="([^"]+)" fill="([^"]+)"', FOREGROUND_SVG)
+    )
+    write(
+        out,
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:height="320dp" '
+        'android:viewportHeight="32" android:viewportWidth="32" android:width="320dp">\n'
+        '    <path android:fillColor="#ffffff" android:pathData="M16,0a16,16 0,1 1,0 32a16,16 0,1 1,0 -32z"/>\n'
+        '    <group android:scaleX="%s" android:scaleY="%s" android:translateX="%.4g" android:translateY="%.4g">\n'
+        "%s    </group>\n</vector>\n" % (scale, scale, offset, offset, paths),
+    )
+
+
+def sciter(path):
+    """The legacy UI carries its icon inline: the padded one for macOS, then the plain one."""
+    text = read(path)
+    start = text.index("pub fn get_icon()")
+    head, body = text[:start], text[start:]
+    for svg in (padded(ICON_SVG, 0.805), ICON_SVG):
+        png = os.path.join(TMP, "sciter.png")
+        render(svg, 128, png)
+        with open(png, "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        before, after = body.split("data:image/png;base64,", 1)
+        head += before + "data:image/png;base64," + data
+        body = after[after.index('"'):]
+    write(path, head + body)
 
 
 def client():
@@ -144,8 +176,10 @@ def client():
     for name in ("scalable.svg", "logo.svg", "design.svg"):
         write(os.path.join(res, name), ICON_SVG)
     write(os.path.join(flutter, "assets", "icon.svg"), ICON_SVG)
-    wordmark(256, 150, 56, os.path.join(res, "logo-header.svg"))
-    wordmark(26, 17, 6, os.path.join(res, "remlay-banner.svg"))
+    wordmark(256, 200, 80, 196, os.path.join(res, "logo-header.svg"))
+    wordmark(256, 200, 80, 196, os.path.join(res, "logo-header-dark.svg"), "#fff")
+    wordmark(26, 20, 8, 20, os.path.join(res, "remlay-banner.svg"))
+    sciter(os.path.join(ROOT, "src", "ui.rs"))
 
     for name, size in (
         ("32x32.png", 32), ("64x64.png", 64), ("128x128.png", 128),
@@ -172,7 +206,7 @@ def client():
             os.path.join(folder, "ic_launcher_round.png"),
         )
         render(
-            padded(glyph_svg("#fff"), 0.82), int(108 * unit),
+            padded(FOREGROUND_SVG, 72 / 108), int(108 * unit),
             os.path.join(folder, "ic_launcher_foreground.png"),
         )
         render(
@@ -182,8 +216,9 @@ def client():
     write(
         os.path.join(android, "values", "ic_launcher_background.xml"),
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        '    <color name="ic_launcher_background">%s</color>\n</resources>\n' % BRAND,
+        '    <color name="ic_launcher_background">%s</color>\n</resources>\n' % BACKGROUND,
     )
+    floating_window(os.path.join(android, "drawable", "floating_window.xml"))
 
     # iOS icons must be opaque and square; the system rounds them.
     appicon = os.path.join(flutter, "ios", "Runner", "Assets.xcassets", "AppIcon.appiconset")
@@ -192,7 +227,7 @@ def client():
         size = int(round(float(m.group(1)) * int(m.group(2))))
         tmp = os.path.join(TMP, "ios.png")
         render(full_bleed(ICON_SVG, "square"), size, tmp)
-        run("magick", tmp, "-background", BRAND, "-alpha", "remove", "-alpha", "off", path)
+        run("magick", tmp, "-background", BACKGROUND, "-alpha", "remove", "-alpha", "off", path)
 
     fastlane = os.path.join(ROOT, "fastlane", "metadata", "android", "en-US", "images", "icon.png")
     if os.path.exists(fastlane):
