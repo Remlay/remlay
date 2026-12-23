@@ -19,6 +19,10 @@ on:
 
 jobs:
   run-ci:
+    # Nothing is published here, but GitHub refuses to start the workflow when a
+    # called job asks for more than the caller has.
+    permissions:
+      contents: write
     uses: ./.github/workflows/flutter-build.yml
     with:
       upload-artifact: false
