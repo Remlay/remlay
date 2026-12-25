@@ -8,6 +8,8 @@ import 'package:flutter_hbb/common/widgets/my_group.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
+import 'package:flutter_hbb/desktop/widgets/workspace.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/desktop/widgets/material_mod_popup_menu.dart'
     as mod_menu;
@@ -27,7 +29,9 @@ import '../../common.dart';
 import '../../models/platform_model.dart';
 
 class PeerTabPage extends StatefulWidget {
-  const PeerTabPage({Key? key}) : super(key: key);
+  final Widget Function(Widget navigation, Widget content)? desktopLayout;
+
+  const PeerTabPage({Key? key, this.desktopLayout}) : super(key: key);
   @override
   State<PeerTabPage> createState() => _PeerTabPageState();
 }
@@ -102,6 +106,55 @@ class _PeerTabPageState extends State<PeerTabPage>
   @override
   Widget build(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    final layout = widget.desktopLayout;
+    if (layout != null) {
+      final colors = HomeColors.of(context);
+      return layout(
+        IgnorePointer(
+          ignoring: model.multiSelectionMode,
+          child: visibleContextMenuListener(_createSwitchBar(context)),
+        ),
+        Column(children: [
+          SizedBox(
+            height: 38,
+            child: model.multiSelectionMode
+                ? createMultiSelectionBar(model)
+                : LayoutBuilder(builder: (context, box) {
+                    return Row(children: [
+                      Expanded(
+                        child: visibleContextMenuListener(
+                          WorkspaceTransition(
+                            selection: model.currentTab,
+                            order: model.visibleEnabledOrderedIndexs
+                                .indexOf(model.currentTab),
+                            offset: 9,
+                            child: Text(
+                              model.visibleEnabledOrderedIndexs.isEmpty
+                                  ? ''
+                                  : model.tabTooltip(model.currentTab),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.text),
+                            ),
+                          ),
+                        ),
+                      ),
+                      ..._landscapeRightActions(context,
+                          searchWidth: box.maxWidth < 400
+                              ? null
+                              : (box.maxWidth * .36).clamp(140, 194)),
+                    ]);
+                  }),
+          ),
+          const SizedBox(height: 10),
+          _createPeersView(),
+        ]),
+      );
+    }
+
     Widget selectionWrap(Widget widget) {
       return model.multiSelectionMode ? createMultiSelectionBar(model) : widget;
     }
@@ -137,27 +190,48 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   Widget _createSwitchBar(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    final vertical = widget.desktopLayout != null;
     var counter = -1;
-    return ReorderableListView(
+    if (vertical && model.visibleEnabledOrderedIndexs.isEmpty) {
+      return const SizedBox(height: 44, width: double.infinity);
+    }
+    final list = ReorderableListView(
         buildDefaultDragHandles: false,
         onReorder: model.reorder,
-        scrollDirection: Axis.horizontal,
+        shrinkWrap: vertical,
+        primary: vertical ? false : null,
+        scrollDirection: vertical ? Axis.vertical : Axis.horizontal,
         physics: NeverScrollableScrollPhysics(),
         children: model.visibleEnabledOrderedIndexs.map((t) {
           final selected = model.currentTab == t;
+          counter += 1;
+          final onTap = isOptionFixed(kOptionPeerTabIndex)
+              ? null
+              : () async {
+                  await handleTabSelection(t);
+                  await bind.setLocalFlutterOption(
+                      k: kOptionPeerTabIndex, v: t.toString());
+                };
+          if (vertical) {
+            return ReorderableDragStartListener(
+              key: ValueKey(t),
+              index: counter,
+              child: _navigationItem(model.tabTooltip(t), t, selected, onTap),
+            );
+          }
           final color = selected
               ? MyTheme.tabbar(context).selectedTextColor
               : MyTheme.tabbar(context).unSelectedTextColor
             ?..withOpacity(0.5);
           final hover = false.obs;
           final deco = BoxDecoration(
-              color: Theme.of(context).colorScheme.background,
-              borderRadius: BorderRadius.circular(6));
+              border: Border(
+            bottom: BorderSide(width: 2, color: color!.withOpacity(0.3)),
+          ));
           final decoBorder = BoxDecoration(
               border: Border(
-            bottom: BorderSide(width: 2, color: color!),
+            bottom: BorderSide(width: 2, color: color),
           ));
-          counter += 1;
           return ReorderableDragStartListener(
               key: ValueKey(t),
               index: counter,
@@ -170,20 +244,54 @@ class _PeerTabPageState extends State<PeerTabPage>
                         decoration: (hover.value
                             ? (selected ? decoBorder : deco)
                             : (selected ? decoBorder : null)),
-                        child: Icon(model.tabIcon(t), color: color)
-                            .paddingSymmetric(horizontal: 4),
-                      ).paddingSymmetric(horizontal: 4),
-                      onTap: isOptionFixed(kOptionPeerTabIndex)
-                          ? null
-                          : () async {
-                              await handleTabSelection(t);
-                              await bind.setLocalFlutterOption(
-                                  k: kOptionPeerTabIndex, v: t.toString());
-                            },
+                        alignment: Alignment.center,
+                        child: (isDesktop || isWebDesktop)
+                            ? Text(
+                                model.tabTooltip(t),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: color,
+                                ),
+                              ).paddingSymmetric(horizontal: 2)
+                            : Icon(model.tabIcon(t), color: color)
+                                .paddingSymmetric(horizontal: 4),
+                      ).paddingSymmetric(
+                          horizontal: (isDesktop || isWebDesktop) ? 8 : 4),
+                      onTap: onTap,
                       onHover: (value) => hover.value = value,
                     ),
                   )));
         }).toList());
+    if (vertical) {
+      return WorkspaceSlidingPill(
+        selectedIndex:
+            model.visibleEnabledOrderedIndexs.indexOf(model.currentTab),
+        itemCount: model.visibleEnabledOrderedIndexs.length,
+        child: list,
+      );
+    }
+    return list;
+  }
+
+  Widget _navigationItem(
+      String label, int index, bool selected, VoidCallback? onTap) {
+    const icons = [
+      Icons.history_rounded,
+      Icons.star_border_rounded,
+      Icons.radar_rounded,
+      Icons.contacts_outlined,
+      Icons.devices_outlined,
+    ];
+    return WorkspaceNavItem(
+      label: label,
+      icon: icons[index],
+      selected: selected,
+      drawSelectionBackground: false,
+      onTap: onTap,
+    );
   }
 
   Widget _createPeersView() {
@@ -203,6 +311,21 @@ class _PeerTabPageState extends State<PeerTabPage>
         });
         child = entries[0].widget;
       }
+    }
+    if (widget.desktopLayout != null) {
+      return Expanded(
+        child: LayoutBuilder(
+            builder: (context, box) => Padding(
+                  padding: EdgeInsets.symmetric(
+                      vertical: box.maxHeight < 110 ? 4 : 12),
+                  child: WorkspaceTransition(
+                      selection: model.currentTab,
+                      order: model.visibleEnabledOrderedIndexs
+                          .indexOf(model.currentTab),
+                      offset: 16,
+                      child: child),
+                )),
+      );
     }
     return Expanded(
         child: child.marginSymmetric(
@@ -572,10 +695,14 @@ class _PeerTabPageState extends State<PeerTabPage>
       !gFFI.abModel.legacyMode.value &&
       gFFI.abModel.current.canWrite();
 
-  List<Widget> _landscapeRightActions(BuildContext context) {
+  List<Widget> _landscapeRightActions(BuildContext context,
+      {double? searchWidth}) {
     final model = Provider.of<PeerTabModel>(context);
     return [
-      const PeerSearchBar().marginOnly(right: 13),
+      if (searchWidth != null)
+        _desktopSearch(context, searchWidth).marginOnly(right: 12)
+      else
+        const PeerSearchBar().marginOnly(right: 13),
       _createRefresh(
           index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),
       _createRefresh(
@@ -598,6 +725,52 @@ class _PeerTabPageState extends State<PeerTabPage>
         child: _toggleTags(),
       ),
     ];
+  }
+
+  Widget _desktopSearch(BuildContext context, double width) {
+    final colors = HomeColors.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: BorderSide.none,
+    );
+    return SizedBox(
+      width: width,
+      height: 34,
+      child: Obx(() => TextField(
+            controller: peerSearchTextController,
+            onChanged: (value) => peerSearchText.value = value,
+            cursorColor: colors.accent,
+            style: TextStyle(fontSize: 13, color: colors.text),
+            decoration: InputDecoration(
+              hintText: translate('Search'),
+              hintStyle: TextStyle(color: colors.muted),
+              enabledBorder: border,
+              focusedBorder:
+                  border.copyWith(borderSide: BorderSide(color: colors.accent)),
+              filled: true,
+              fillColor: colors.field,
+              isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+              constraints: const BoxConstraints.tightFor(height: 34),
+              prefixIconConstraints: const BoxConstraints.tightFor(width: 34),
+              prefixIcon:
+                  Icon(Icons.search_rounded, size: 18, color: colors.muted),
+              suffixIconConstraints: const BoxConstraints.tightFor(width: 32),
+              suffixIcon: peerSearchText.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      padding: EdgeInsets.zero,
+                      tooltip: translate('Clear'),
+                      onPressed: () {
+                        peerSearchTextController.clear();
+                        peerSearchText.value = '';
+                      },
+                    ),
+            ),
+          ).workaroundFreezeLinuxMint()),
+    );
   }
 
   List<Widget> _portraitRightActions(BuildContext context) {
@@ -693,6 +866,26 @@ class PeerSearchBar extends StatefulWidget {
 
 class _PeerSearchBarState extends State<PeerSearchBar> {
   var drawer = false;
+  final focused = false.obs;
+  final focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    focusNode.addListener(() {
+      focused.value = focusNode.hasFocus;
+      if (focusNode.hasFocus) {
+        peerSearchTextController.selection = TextSelection(
+            baseOffset: 0, extentOffset: peerSearchTextController.text.length);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -714,14 +907,6 @@ class _PeerSearchBarState extends State<PeerSearchBar> {
   }
 
   Widget _buildSearchBar() {
-    RxBool focused = false.obs;
-    FocusNode focusNode = FocusNode();
-    focusNode.addListener(() {
-      focused.value = focusNode.hasFocus;
-      peerSearchTextController.selection = TextSelection(
-          baseOffset: 0,
-          extentOffset: peerSearchTextController.value.text.length);
-    });
     return Obx(() => Container(
           width: stateGlobal.isPortrait.isTrue ? 120 : 140,
           decoration: BoxDecoration(
@@ -883,6 +1068,14 @@ class _PeerViewDropdownState extends State<PeerViewDropdown> {
               position: menuPos,
               items: items,
               elevation: 8,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+              popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                  ? AnimationStyle.noAnimation
+                  : AnimationStyle(
+                      duration: const Duration(milliseconds: 160),
+                      reverseDuration: const Duration(milliseconds: 100),
+                      curve: Curves.easeOutCubic),
             ));
   }
 }
@@ -959,6 +1152,13 @@ class _PeerSortDropdownState extends State<PeerSortDropdown> {
         position: menuPos,
         items: items,
         elevation: 8,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : AnimationStyle(
+                duration: const Duration(milliseconds: 160),
+                reverseDuration: const Duration(milliseconds: 100),
+                curve: Curves.easeOutCubic),
       ),
     );
   }
@@ -1041,16 +1241,23 @@ Widget _hoverAction(
   );
   return Tooltip(
     message: toolTip,
-    child: Obx(
-      () => Container(
-          margin: EdgeInsets.symmetric(horizontal: 1),
-          decoration:
-              (hover.value || hoverableWhenfalse?.value == false) ? deco : null,
-          child: InkWell(
-              onHover: (value) => hover.value = value,
-              onTap: onTap,
-              onTapDown: onTapDown,
-              child: Container(padding: padding, child: child))),
+    child: PressScale(
+      hoverScale: 1.06,
+      pressedScaleX: 1.07,
+      pressedScaleY: 0.87,
+      child: Obx(
+        () => Container(
+            margin: EdgeInsets.symmetric(horizontal: 1),
+            decoration: (hover.value || hoverableWhenfalse?.value == false)
+                ? deco
+                : null,
+            child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onHover: (value) => hover.value = value,
+                onTap: onTap,
+                onTapDown: onTapDown,
+                child: Container(padding: padding, child: child))),
+      ),
     ),
   );
 }

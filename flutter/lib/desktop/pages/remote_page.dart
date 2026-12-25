@@ -21,6 +21,7 @@ import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
+import '../widgets/annotation_layer.dart';
 import '../widgets/kb_layout_type_chooser.dart';
 import '../widgets/tabbar_widget.dart';
 import 'macos_full_screen_focus_recovery.dart';
@@ -696,6 +697,7 @@ class _RemotePageState extends State<RemotePage>
     }
     WakelockManager.disable(_uniqueKey);
     await Get.delete<FFI>(tag: widget.id);
+    AnnotationModel.remove(widget.id);
     removeSharedStates(widget.id);
   }
 
@@ -757,6 +759,7 @@ class _RemotePageState extends State<RemotePage>
                   },
                   inputModel: _ffi.inputModel,
                   child: getBodyForDesktop(context))),
+          AnnotationLayer(model: AnnotationModel.of(widget.id)),
           Stack(
             children: [
               _ffi.ffiModel.pi.isSet.isTrue &&

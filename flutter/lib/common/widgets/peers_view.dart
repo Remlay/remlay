@@ -5,6 +5,7 @@ import 'package:dynamic_layouts/dynamic_layouts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -123,6 +124,7 @@ class _PeersViewState extends State<_PeersView>
     windowManager.removeListener(this);
     WidgetsBinding.instance.removeObserver(this);
     _exit = true;
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -187,22 +189,32 @@ class _PeersViewState extends State<_PeersView>
       child: Consumer<Peers>(builder: (context, peers, child) {
         if (peers.peers.isEmpty) {
           gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+          if (isDesktop) return _desktopEmptyState(context);
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  Icons.sentiment_very_dissatisfied_rounded,
-                  color: Theme.of(context).tabBarTheme.labelColor,
-                  size: 40,
-                ).paddingOnly(bottom: 10),
+                  Icons.desktop_windows_outlined,
+                  color: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.color
+                      ?.withOpacity(0.18),
+                  size: 36,
+                ).paddingOnly(bottom: 12),
                 Text(
                   translate(
                     _emptyMessages[widget.peers.loadEvent] ?? 'Empty',
                   ),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Theme.of(context).tabBarTheme.labelColor,
+                    fontSize: 13,
+                    color: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.color
+                        ?.withOpacity(0.4),
                   ),
                 ),
               ],
@@ -213,6 +225,60 @@ class _PeersViewState extends State<_PeersView>
         }
       }),
     );
+  }
+
+  Widget _desktopEmptyState(BuildContext context, {bool filtered = false}) {
+    final colors = HomeColors.of(context);
+    final icon = filtered
+        ? Icons.search_off_rounded
+        : switch (widget.peerTabIndex) {
+            PeerTabIndex.recent => Icons.history_rounded,
+            PeerTabIndex.fav => Icons.star_rounded,
+            PeerTabIndex.lan => Icons.wifi_rounded,
+            PeerTabIndex.ab => Icons.person_outline_rounded,
+            PeerTabIndex.group => Icons.group_outlined,
+          };
+    final message = filtered
+        ? TextButton(
+            onPressed: () {
+              peerSearchTextController.clear();
+              peerSearchText.value = '';
+            },
+            child: Text(translate('Clear'),
+                style: TextStyle(color: colors.accent)),
+          )
+        : Text(translate(_emptyMessages[widget.peers.loadEvent] ?? 'Empty'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, height: 1.5, color: colors.muted));
+    return LayoutBuilder(builder: (context, box) {
+      return Center(
+        child: SingleChildScrollView(
+          primary: false,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (box.maxHeight >= 145) ...[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.field,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Icon(icon, size: 30, color: colors.muted),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ] else if (box.maxHeight >= 94) ...[
+                Icon(icon, size: 24, color: colors.muted),
+                const SizedBox(height: 8),
+              ],
+              message,
+            ]),
+          ),
+        ),
+      );
+    });
   }
 
   onVisibilityChanged(VisibilityInfo info) {
@@ -237,6 +303,9 @@ class _PeersViewState extends State<_PeersView>
             var peers = snapshot.data!;
             if (peers.length > 1000) peers = peers.sublist(0, 1000);
             gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
+            if (isDesktop && peers.isEmpty && peerSearchText.isNotEmpty) {
+              return _desktopEmptyState(context, filtered: true);
+            }
             buildOnePeer(Peer peer, bool isPortrait) {
               final visibilityChild = VisibilityDetector(
                 key: ValueKey(_cardId(peer.id)),

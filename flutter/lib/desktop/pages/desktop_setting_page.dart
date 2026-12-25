@@ -13,7 +13,9 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
+import 'package:flutter_hbb/desktop/widgets/workspace.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
@@ -28,16 +30,14 @@ import 'package:url_launcher/url_launcher_string.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
 
-const double _kTabWidth = 200;
-const double _kTabHeight = 42;
-const double _kCardFixedWidth = 540;
+const double _kCardFixedWidth = 820;
 const double _kCardLeftMargin = 15;
 const double _kContentHMargin = 15;
 const double _kContentHSubMargin = _kContentHMargin + 33;
 const double _kCheckBoxLeftMargin = 10;
 const double _kRadioLeftMargin = 10;
 const double _kListViewBottomMargin = 15;
-const double _kTitleFontSize = 20;
+const double _kTitleFontSize = 17;
 const double _kContentFontSize = 15;
 const Color _accentColor = MyTheme.accent;
 const String _kSettingPageControllerTag = 'settingPageController';
@@ -139,7 +139,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     Get.put<PageController>(controller, tag: _kSettingPageControllerTag);
     controller.addListener(() {
       if (controller.page != null) {
-        int page = controller.page!.toInt();
+        int page = controller.page!.round();
         if (page < DesktopSettingPage.tabKeys.length) {
           selectedTab.value = DesktopSettingPage.tabKeys[page];
         }
@@ -276,119 +276,106 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
-      body: _buildBlock(
-        children: <Widget>[
-          SizedBox(
-            width: _kTabWidth,
-            child: Column(
+    final colors = HomeColors.of(context);
+    final tabs = _settingTabs();
+    final pages = PageView(
+      controller: controller,
+      physics: const NeverScrollableScrollPhysics(),
+      children: _children(),
+    );
+    final content = Theme(
+      data: Theme.of(context).copyWith(
+        cardTheme: CardTheme(
+          color: colors.card,
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+      ),
+      child: Obx(() => WorkspaceTransition(
+            selection: selectedTab.value,
+            order: DesktopSettingPage.tabKeys.indexOf(selectedTab.value),
+            offset: 16,
+            child: pages,
+          )),
+    );
+    final inline = DesktopTabPage.inlineWindowControls;
+    final body = LayoutBuilder(builder: (context, box) {
+      final layout = WorkspaceLayout(box);
+      final panes = _buildBlock(children: [
+        SizedBox(
+          width: layout.railWidth,
+          child: Material(
+            color: colors.sidebar,
+            child: ListView(
+              primary: false,
+              padding:
+                  EdgeInsets.only(top: inline ? 12 : layout.top, bottom: 12),
               children: [
-                _header(context),
-                Flexible(child: _listView(tabs: _settingTabs())),
+                if (isWeb)
+                  BackButton(onPressed: () => Navigator.maybePop(context)),
+                if (!inline && !layout.compact)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 2, 12, 16),
+                    child: Text(translate('Settings'),
+                        style: TextStyle(
+                            color: colors.text,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600)),
+                  ),
+                Obx(() => WorkspaceSlidingPill(
+                      selectedIndex: tabs
+                          .indexWhere((t) => t.key == selectedTab.value),
+                      itemCount: tabs.length,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [for (final tab in tabs) _listItem(tab)],
+                      ),
+                    )),
               ],
             ),
           ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Container(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: PageView(
-                controller: controller,
-                physics: NeverScrollableScrollPhysics(),
-                children: _children(),
+        ),
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                  maxWidth: _kCardFixedWidth + _kCardLeftMargin),
+              child: Padding(
+                padding: const EdgeInsets.only(right: _kCardLeftMargin),
+                child: content,
               ),
             ),
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _header(BuildContext context) {
-    final settingsText = Text(
-      translate('Settings'),
-      textAlign: TextAlign.left,
-      style: const TextStyle(
-        color: _accentColor,
-        fontSize: _kTitleFontSize,
-        fontWeight: FontWeight.w400,
-      ),
-    );
-    return Row(
-      children: [
-        if (isWeb)
-          IconButton(
-            onPressed: () {
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              }
-            },
-            icon: Icon(Icons.arrow_back),
-          ).marginOnly(left: 5),
-        if (isWeb)
-          SizedBox(
-            height: 62,
-            child: Align(
-              alignment: Alignment.center,
-              child: settingsText,
-            ),
-          ).marginOnly(left: 20),
-        if (!isWeb)
-          SizedBox(
-            height: 62,
-            child: settingsText,
-          ).marginOnly(left: 20, top: 10),
-        const Spacer(),
-      ],
-    );
-  }
-
-  Widget _listView({required List<_TabInfo> tabs}) {
-    final scrollController = ScrollController();
-    return ListView(
-      controller: scrollController,
-      children: tabs.map((tab) => _listItem(tab: tab)).toList(),
-    );
-  }
-
-  Widget _listItem({required _TabInfo tab}) {
-    return Obx(() {
-      bool selected = tab.key == selectedTab.value;
-      return SizedBox(
-        width: _kTabWidth,
-        height: _kTabHeight,
-        child: InkWell(
-          onTap: () {
-            if (selectedTab.value != tab.key) {
-              int index = DesktopSettingPage.tabKeys.indexOf(tab.key);
-              if (index == -1) {
-                return;
-              }
-              controller.jumpToPage(index);
-            }
-            selectedTab.value = tab.key;
-          },
-          child: Row(children: [
-            Container(
-              width: 4,
-              height: _kTabHeight * 0.7,
-              color: selected ? _accentColor : null,
-            ),
-            Icon(
-              selected ? tab.selected : tab.unselected,
-              color: selected ? _accentColor : null,
-              size: 20,
-            ).marginOnly(left: 13, right: 10),
-            Text(
-              translate(tab.label),
-              style: TextStyle(
-                  color: selected ? _accentColor : null,
-                  fontWeight: FontWeight.w400,
-                  fontSize: _kContentFontSize),
-            ),
-          ]),
+          ),
         ),
+      ]);
+      if (!inline) return panes;
+      return Column(children: [
+        Row(children: [
+          WorkspaceDragArea(child: WorkspaceBrand(layout: layout)),
+          Expanded(child: WorkspaceHeading(layout: layout, settings: true)),
+        ]),
+        Expanded(child: panes),
+      ]);
+    });
+    return Scaffold(backgroundColor: colors.canvas, body: body);
+  }
+
+  Widget _listItem(_TabInfo tab) {
+    return Obx(() {
+      final selected = tab.key == selectedTab.value;
+      return WorkspaceNavItem(
+        label: translate(tab.label),
+        icon: selected ? tab.selected : tab.unselected,
+        selected: selected,
+        drawSelectionBackground: false,
+        onTap: () {
+          if (!selected) {
+            controller.jumpToPage(DesktopSettingPage.tabKeys.indexOf(tab.key));
+          }
+        },
       );
     });
   }
@@ -405,7 +392,9 @@ class _General extends StatefulWidget {
 
 class _GeneralState extends State<_General> {
   final RxBool serviceStop =
-      isWeb ? RxBool(false) : Get.find<RxBool>(tag: 'stop-service');
+      !isWeb && Get.isRegistered<RxBool>(tag: 'stop-service')
+          ? Get.find<RxBool>(tag: 'stop-service')
+          : RxBool(false);
   RxBool serviceBtnEnabled = true.obs;
   final GlobalKey _minToolbarOptionKey = GlobalKey();
 
@@ -525,7 +514,10 @@ class _GeneralState extends State<_General> {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
     final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
+        (isMacOS &&
+            bind.mainIsInstalled() &&
+            bind.mainIsInstalledDaemon(prompt: false) &&
+            !bind.isCustomClient());
     final children = <Widget>[
       if (!isWeb && !incomingOnly)
         _OptionCheckBox(context, 'Confirm before closing multiple tabs',
@@ -2611,7 +2603,10 @@ class _AboutState extends State<_About> {
                     style: linkStyle,
                   ).marginSymmetric(vertical: 4.0)),
               Container(
-                decoration: const BoxDecoration(color: MyTheme.button),
+                decoration: BoxDecoration(
+                  color: HomeColors.of(context).accent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 padding:
                     const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
                 child: SelectionArea(
@@ -2623,13 +2618,14 @@ class _AboutState extends State<_About> {
                         children: [
                           Text(
                             'Copyright © ${DateTime.now().toString().substring(0, 4)} Remlay contributors\nBased on RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
-                            style: const TextStyle(color: Colors.white),
+                            style: TextStyle(
+                                color: HomeColors.of(context).onAccent),
                           ),
                           Text(
                             translate('Slogan_tip'),
                             style: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white),
+                                color: HomeColors.of(context).onAccent),
                           )
                         ],
                       ),
@@ -2670,16 +2666,17 @@ Widget _Card(
                       textAlign: TextAlign.start,
                       style: const TextStyle(
                         fontSize: _kTitleFontSize,
+                        fontWeight: FontWeight.w600,
                       ),
                     )),
                     ...?title_suffix
                   ],
-                ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
+                ).marginOnly(left: _kContentHMargin, top: 14, bottom: 8),
                 ...children
                     .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
               ],
-            ).marginOnly(bottom: 10),
-          ).marginOnly(left: _kCardLeftMargin, top: 15),
+            ).marginOnly(bottom: 14),
+          ).marginOnly(left: _kCardLeftMargin, top: 12),
         ),
       ),
     ],

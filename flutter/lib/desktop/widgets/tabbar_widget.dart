@@ -10,6 +10,8 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/desktop/pages/view_camera_page.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
+import 'package:flutter_hbb/desktop/widgets/workspace.dart';
 import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -80,15 +82,18 @@ CancelFunc showRightMenu(ToastBuilder builder,
     verticalOffset: 0.0,
     horizontalOffset: 0.0,
     duration: Duration(seconds: 300),
-    animationDuration: Duration(milliseconds: 0),
-    animationReverseDuration: Duration(milliseconds: 0),
+    animationDuration: Duration(milliseconds: 160),
+    animationReverseDuration: Duration(milliseconds: 100),
     preferDirection: PreferDirection.rightTop,
     ignoreContentClick: false,
     onlyOne: true,
     allowClick: true,
     enableSafeArea: true,
     backgroundColor: Color(0x00000000),
-    attachedBuilder: builder,
+    attachedBuilder: (cancelFunc) => ScalePopIn(
+      alignment: Alignment.topLeft,
+      child: builder(cancelFunc),
+    ),
   );
 }
 
@@ -156,6 +161,9 @@ class DesktopTabController {
     state.update((val) {
       if (val != null) {
         val.selected = index;
+        // The main window has just Home and Settings; its stack follows
+        // selection synchronously and never needs to wait for a PageView.
+        if (tabType == DesktopTabType.main) return;
         Future.delayed(Duration(milliseconds: 100), (() {
           if (val.pageController.hasClients) {
             val.pageController.jumpToPage(index);
@@ -236,6 +244,7 @@ typedef LabelGetter = Rx<String> Function(String key);
 int _lastClickTime = 0;
 
 class DesktopTab extends StatefulWidget {
+  final bool inlineWindowControls;
   final bool showLogo;
   final bool showTitle;
   final bool showMinimize;
@@ -262,6 +271,7 @@ class DesktopTab extends StatefulWidget {
   DesktopTab({
     Key? key,
     required this.controller,
+    this.inlineWindowControls = false,
     this.showLogo = true,
     this.showTitle = false,
     this.showMinimize = true,
@@ -518,8 +528,32 @@ class _DesktopTabState extends State<DesktopTab>
     super.onWindowClose();
   }
 
+  Widget _windowActions() => WindowActionPanel(
+        isMainWindow: isMainWindow,
+        state: state,
+        tabController: controller,
+        invisibleTabKeys: invisibleTabKeys,
+        tail: tail,
+        showMinimize: showMinimize,
+        showMaximize: showMaximize,
+        showClose: showClose,
+        onClose: onWindowCloseButton,
+        labelGetter: labelGetter,
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (widget.inlineWindowControls) {
+      return Stack(fit: StackFit.expand, children: [
+        _buildPageView(),
+        Positioned(
+          top: MediaQuery.sizeOf(context).height < 410 ? 13 : 24,
+          right: 14,
+          child: Material(
+              type: MaterialType.transparency, child: _windowActions()),
+        ),
+      ]);
+    }
     return Column(children: [
       Obx(() {
         if (stateGlobal.showTabBar.isTrue &&
@@ -554,6 +588,30 @@ class _DesktopTabState extends State<DesktopTab>
 
   List<Widget> _tabWidgets = [];
   Widget _buildPageView() {
+    if (tabType == DesktopTabType.main) {
+      return Obx(() {
+        final tabs = state.value.tabs;
+        final index = state.value.selected;
+        return WorkspaceTransition(
+          selection: index,
+          order: index,
+          style: WorkspaceTransitionStyle.depth,
+          child: IndexedStack(
+            index: index,
+            sizing: StackFit.expand,
+            children: [
+              for (var i = 0; i < tabs.length; i++)
+                TickerMode(
+                  key: ValueKey(tabs[i].key),
+                  enabled: i == index,
+                  child:
+                      ExcludeFocus(excluding: i != index, child: tabs[i].page),
+                ),
+            ],
+          ),
+        );
+      });
+    }
     final child = Container(
         child: Obx(() => PageView(
             controller: state.value.pageController,
@@ -620,7 +678,9 @@ class _DesktopTabState extends State<DesktopTab>
                               .then((value) => stateGlobal.setMaximized(value));
                         }
                       }
-                    : (isIncomingHomePage ? () {} : null), // Keep tap recognizer for Windows touch.
+                    : (isIncomingHomePage
+                        ? () {}
+                        : null), // Keep tap recognizer for Windows touch.
                 onPanStart: (_) => startDragging(isMainWindow),
                 onPanCancel: () {
                   // We want to disable dragging of the tab area in the tab bar.
@@ -646,17 +706,28 @@ class _DesktopTabState extends State<DesktopTab>
                       child: Row(children: [
                         Offstage(
                           offstage: !showLogo,
-                          child: loadIcon(16),
+                          child: const Text(
+                            "Remlay",
+                            style: TextStyle(
+                                fontSize: 17,
+                                height: 1.0,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8),
+                          ),
                         ),
                         Offstage(
-                            offstage: !showTitle,
+                            offstage: !showTitle || showLogo,
                             child: const Text(
                               "Remlay",
-                              style: TextStyle(fontSize: 13),
+                              style: TextStyle(
+                                  fontSize: 17,
+                                  height: 1.0,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.8),
                             ).marginOnly(left: 2))
                       ]).marginOnly(
-                        left: 5,
-                        right: 10,
+                        left: 10,
+                        right: 12,
                       ),
                     ),
                     Expanded(
@@ -692,18 +763,7 @@ class _DesktopTabState extends State<DesktopTab>
                   ],
                 ))),
         // hide simulated action buttons when we in compatible ui mode, because of reusing system title bar.
-        WindowActionPanel(
-          isMainWindow: isMainWindow,
-          state: state,
-          tabController: controller,
-          invisibleTabKeys: invisibleTabKeys,
-          tail: tail,
-          showMinimize: showMinimize,
-          showMaximize: showMaximize,
-          showClose: showClose,
-          onClose: onWindowCloseButton,
-          labelGetter: labelGetter,
-        ).paddingOnly(left: 10)
+        _windowActions().paddingOnly(left: 10)
       ],
     );
   }
@@ -1087,9 +1147,13 @@ class _TabState extends State<_Tab> with RestorationMixin {
         child: Icon(
           isSelected ? widget.selectedIcon : widget.unselectedIcon,
           size: _kIconSize,
-          color: isSelected
-              ? MyTheme.tabbar(context).selectedTabIconColor
-              : MyTheme.tabbar(context).unSelectedTabIconColor,
+          color: widget.tabType == DesktopTabType.main
+              ? (isSelected
+                  ? HomeColors.of(context).text
+                  : HomeColors.of(context).muted)
+              : isSelected
+                  ? MyTheme.tabbar(context).selectedTabIconColor
+                  : MyTheme.tabbar(context).unSelectedTabIconColor,
         ).paddingOnly(right: 5));
     final labelWidget = Obx(() {
       return ConstrainedBox(
@@ -1152,6 +1216,7 @@ class _TabState extends State<_Tab> with RestorationMixin {
 
   @override
   Widget build(BuildContext context) {
+    final main = widget.tabType == DesktopTabType.main;
     bool isSelected = widget.index == widget.selected;
     bool showDivider =
         widget.index != widget.selected - 1 && widget.index != widget.selected;
@@ -1164,20 +1229,29 @@ class _TabState extends State<_Tab> with RestorationMixin {
         },
         onTap: () => widget.onTap(),
         child: Container(
-            decoration: isSelected && widget.selectedBorderColor != null
-                ? BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: widget.selectedBorderColor!,
-                        width: 1,
-                      ),
-                    ),
-                  )
-                : null,
+            decoration:
+                !main && isSelected && widget.selectedBorderColor != null
+                    ? BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: widget.selectedBorderColor!,
+                            width: 1,
+                          ),
+                        ),
+                      )
+                    : null,
             child: Container(
-              color: isSelected
-                  ? widget.selectedTabBackgroundColor
-                  : widget.unSelectedTabBackgroundColor,
+              margin: main ? const EdgeInsets.symmetric(vertical: 2) : null,
+              decoration: BoxDecoration(
+                color: main
+                    ? (isSelected
+                        ? HomeColors.of(context).selection
+                        : Colors.transparent)
+                    : isSelected
+                        ? widget.selectedTabBackgroundColor
+                        : widget.unSelectedTabBackgroundColor,
+                borderRadius: main ? BorderRadius.circular(16) : null,
+              ),
               child: Row(
                 children: [
                   SizedBox(

@@ -55,6 +55,7 @@ class MessageBody {
 
 class ChatModel with ChangeNotifier {
   static final clientModeID = -1;
+  static const windowHeight = 350.0;
 
   OverlayEntry? chatIconOverlayEntry;
   OverlayEntry? chatWindowOverlayEntry;
@@ -229,7 +230,7 @@ class ChatModel with ChangeNotifier {
           child: DraggableChatWindow(
               position: chatInitPos ?? chatWindowPosition,
               width: 250,
-              height: 350,
+              height: windowHeight,
               chatModel: this));
     });
     overlayState.insert(overlay);

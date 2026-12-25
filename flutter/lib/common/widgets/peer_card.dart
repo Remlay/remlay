@@ -14,6 +14,7 @@ import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/popup_menu.dart';
+import '../../desktop/widgets/workspace.dart';
 import 'dart:math' as math;
 
 typedef PopupMenuEntryBuilder = Future<List<mod_menu.PopupMenuEntry<String>>>
@@ -120,10 +121,14 @@ class _PeerCardState extends State<_PeerCard>
           ),
         );
       },
-      child: gestureDetector(
-          child: Obx(() => peerCardUiType.value == PeerUiType.grid
-              ? _buildPeerCard(context, peer, deco)
-              : _buildPeerTile(context, peer, deco))),
+      child: PressScale(
+          hoverScale: 1.015,
+          pressedScaleX: 1.018,
+          pressedScaleY: 0.96,
+          child: gestureDetector(
+              child: Obx(() => peerCardUiType.value == PeerUiType.grid
+                  ? _buildPeerCard(context, peer, deco)
+                  : _buildPeerTile(context, peer, deco)))),
     );
   }
 

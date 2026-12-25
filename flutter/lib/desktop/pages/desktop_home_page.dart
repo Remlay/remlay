@@ -5,13 +5,16 @@ import 'dart:convert';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
+import 'package:flutter_hbb/common/widgets/peer_tab_page.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
+import 'package:flutter_hbb/desktop/widgets/workspace.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -59,15 +62,347 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    if (isIncomingOnly) {
+      return _buildBlock(
+          child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [buildLeftPane(context)],
+      ));
+    }
+    // Linux help cards run synchronous system checks, independent of window
+    // size and the selected peer tab. Keep them outside both rebuild paths.
+    final helpCards = Obx(() => buildHelpCards(stateGlobal.updateUrl.value));
     return _buildBlock(
-        child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
-        if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
-      ],
+        child: ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: PeerTabPage(
+          desktopLayout: (navigation, peers) =>
+              _buildWorkspace(navigation, peers, helpCards)),
     ));
+  }
+
+  Widget _buildWorkspace(Widget navigation, Widget peers, Widget helpCards) {
+    final colors = HomeColors.of(context);
+    final showDevice = !bind.isOutgoingOnly();
+    final showSettings = !bind.isDisableSettings();
+    final device = showDevice ? _localDeviceCard() : null;
+    return LayoutBuilder(builder: (context, box) {
+      final layout = WorkspaceLayout(box);
+      return Row(children: [
+        SizedBox(
+          width: layout.railWidth,
+          child: Material(
+            color: colors.sidebar,
+            child: Column(children: [
+              if (DesktopTabPage.inlineWindowControls)
+                WorkspaceDragArea(child: WorkspaceBrand(layout: layout)),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _leftPaneScrollController,
+                  padding: EdgeInsets.only(
+                      top: DesktopTabPage.inlineWindowControls ? 0 : layout.top,
+                      bottom: 12),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (device != null) ...[
+                          if (layout.compact)
+                            WorkspaceNavItem(
+                              icon: Icons.desktop_windows_rounded,
+                              label: translate('Your Desktop'),
+                              onTap: _showLocalDevice,
+                            )
+                          else
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              child: device,
+                            ),
+                          SizedBox(height: layout.short ? 10 : 18),
+                        ],
+                        navigation,
+                      ]),
+                ),
+              ),
+              if (showSettings) ...[
+                const SizedBox(height: 8),
+                WorkspaceNavItem(
+                  icon: Icons.settings_outlined,
+                  label: translate('Settings'),
+                  onTap: DesktopTabPage.onAddSetting,
+                ),
+                const SizedBox(height: 10),
+              ],
+            ]),
+          ),
+        ),
+        Expanded(
+          child: Material(
+            color: colors.canvas,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1184),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                      left: layout.compact ? 4 : 8,
+                      right: layout.inset,
+                      bottom: showDevice ? 0 : layout.top),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        WorkspaceHeading(layout: layout),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                              maxHeight:
+                                  (box.maxHeight - 160 - layout.headingHeight)
+                                      .clamp(0, double.infinity)),
+                          child: SingleChildScrollView(
+                            primary: false,
+                            padding: EdgeInsets.only(
+                                bottom: layout.dense
+                                    ? 6
+                                    : (layout.short ? 12 : 20)),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const ConnectionPage(),
+                                  helpCards,
+                                ]),
+                          ),
+                        ),
+                        Expanded(
+                          child: Material(
+                            color: colors.card,
+                            borderRadius:
+                                BorderRadius.circular(layout.dense ? 16 : 24),
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                layout.compact ? 12 : 20,
+                                layout.short ? 6 : 14,
+                                layout.compact ? 12 : 20,
+                                0,
+                              ),
+                              child: peers,
+                            ),
+                          ),
+                        ),
+                        if (showDevice)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            child: OnlineStatusWidget(),
+                          ),
+                      ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]);
+    });
+  }
+
+  void _showLocalDevice() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: SizedBox(
+          width: 320,
+          child: ChangeNotifierProvider.value(
+            value: gFFI.serverModel,
+            child: SingleChildScrollView(
+              primary: false,
+              child: _buildBlock(
+                child: _localDeviceCard(onClose: () => Navigator.pop(context)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _localDeviceCard({VoidCallback? onClose}) {
+    final colors = HomeColors.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Icon(Icons.desktop_windows_outlined, size: 17, color: colors.text),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(translate('Your Desktop'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.text))),
+            if (onClose != null)
+              IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  tooltip: translate('Close'),
+                  onPressed: onClose,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 26, height: 26)),
+          ]),
+          const SizedBox(height: 12),
+          _deviceInfo(onClose: onClose),
+        ],
+      ),
+    );
+  }
+
+  Widget _deviceInfo({VoidCallback? onClose}) {
+    final colors = HomeColors.of(context);
+    Widget action(IconData icon, String label, VoidCallback onTap) =>
+        IconButton(
+          icon: Icon(icon),
+          iconSize: 15,
+          color: colors.muted,
+          hoverColor: colors.pill,
+          tooltip: translate(label),
+          onPressed: onTap,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+        );
+
+    Widget info(String label, TextEditingController controller,
+        {bool copyable = true,
+        bool prominent = false,
+        List<Widget> actions = const []}) {
+      void copy() {
+        Clipboard.setData(ClipboardData(text: controller.text));
+        showToast(translate('Copied'));
+      }
+
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(translate(label),
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: colors.muted)),
+        const SizedBox(height: 2),
+        Row(children: [
+          Expanded(
+            child: InkWell(
+              onTap: copyable ? copy : null,
+              borderRadius: BorderRadius.circular(4),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (_, value, __) => AutoSizeText(
+                  value.text,
+                  maxLines: 1,
+                  minFontSize: 12,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontFamily: 'WorkSans',
+                      fontSize: prominent ? 18 : 14.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.6,
+                      color: colors.text),
+                ),
+              ),
+            ),
+          ),
+          if (copyable) action(Icons.copy_rounded, 'Copy', copy),
+          ...actions,
+        ]),
+      ]);
+    }
+
+    final id = info('ID', gFFI.serverModel.serverId, prominent: true);
+    final password = Consumer<ServerModel>(builder: (context, model, _) {
+      final showOneTime = model.approveMode != 'click' &&
+          model.verificationMethod != kUsePermanentPassword;
+      return info('One-time Password', model.serverPasswd,
+          copyable: showOneTime,
+          actions: [
+            if (showOneTime)
+              action(Icons.refresh_rounded, 'Refresh Password',
+                  () => bind.mainUpdateTemporaryPassword()),
+            if (!bind.isDisableSettings())
+              action(Icons.edit_outlined, 'Change Password', () {
+                onClose?.call();
+                DesktopSettingPage.switch2page(SettingsTabKey.safety);
+              }),
+          ]);
+    });
+    return Column(children: [
+      id,
+      const SizedBox(height: 12),
+      password,
+    ]);
+  }
+
+  /// Slim monochrome notice bar aligned with the main workspace.
+  Widget _buildNoticeBar(
+      {required String title,
+      required String content,
+      required String btnText,
+      required GestureTapCallback onPressed,
+      String? help,
+      String? link,
+      VoidCallback? onClose}) {
+    final colors = HomeColors.of(context);
+    final warning =
+        title == 'Warning' || content == systemError && content.isNotEmpty;
+    final text = [
+      if (title.isNotEmpty) translate(title),
+      if (content.isNotEmpty) translate(content),
+    ].join(' · ');
+    Widget link0(String label, VoidCallback onTap, {bool strong = false}) =>
+        InkWell(
+          onTap: onTap,
+          child: Text(label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: strong ? FontWeight.w600 : FontWeight.w500,
+                decoration: TextDecoration.underline,
+                color: colors.text,
+              )),
+        ).marginOnly(left: 14);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+      child: Row(
+        children: [
+          Icon(
+              warning
+                  ? Icons.info_outline_rounded
+                  : Icons.notifications_none_rounded,
+              size: 16,
+              color: warning ? colors.warning : colors.muted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Tooltip(
+              message: text,
+              child: Builder(
+                  builder: (context) => Text(text,
+                      maxLines: MediaQuery.sizeOf(context).height < 440 ? 1 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12.5, height: 1.4, color: colors.muted))),
+            ),
+          ),
+          if (btnText.isNotEmpty)
+            link0(translate(btnText), onPressed, strong: true),
+          if (help != null && link != null)
+            link0(translate(help), () => launchUrl(Uri.parse(link))),
+          if (onClose != null)
+            InkWell(
+              onTap: onClose,
+              child: Icon(Icons.close_rounded, size: 15, color: colors.muted),
+            ).marginOnly(left: 12),
+        ],
+      ),
+    );
   }
 
   Widget _buildBlock({required Widget child}) {
@@ -175,13 +510,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ],
         ),
       ),
-    );
-  }
-
-  buildRightPane(BuildContext context) {
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: ConnectionPage(),
     );
   }
 
@@ -601,22 +929,28 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     }
 
+    if (!bind.isIncomingOnly()) {
+      return _buildNoticeBar(
+        title: title,
+        content: content,
+        btnText: btnText,
+        onPressed: onPressed,
+        help: help,
+        link: link,
+        onClose: closeButton == true ? closeCard : null,
+      );
+    }
+    final fg = Theme.of(context).textTheme.bodyMedium?.color ?? Colors.grey;
     return Stack(
       children: [
         Container(
-          margin: EdgeInsets.fromLTRB(
-              0, marginTop, 0, bind.isIncomingOnly() ? marginTop : 0),
+          margin: EdgeInsets.fromLTRB(0, marginTop, 0, marginTop),
           child: Container(
               decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color.fromARGB(255, 226, 66, 188),
-                  Color.fromARGB(255, 244, 114, 124),
-                ],
-              )),
-              padding: EdgeInsets.all(20),
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Theme.of(context).dividerColor)),
+              padding: EdgeInsets.all(16),
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -626,7 +960,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   child: Text(
                                 translate(title),
                                 style: TextStyle(
-                                    color: Colors.white,
+                                    color: fg,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 15),
                               ).marginOnly(bottom: 6)),
@@ -638,7 +972,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                             translate(content),
                             style: TextStyle(
                                 height: 1.5,
-                                color: Colors.white,
+                                color: fg,
                                 fontWeight: FontWeight.normal,
                                 fontSize: 13),
                           ).marginOnly(bottom: 20)
@@ -649,13 +983,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     FixedWidthButton(
-                                      width: 150,
+                                      width: 140,
                                       padding: 8,
                                       isOutline: true,
                                       text: translate(btnText),
-                                      textColor: Colors.white,
-                                      borderColor: Colors.white,
-                                      textSize: 20,
+                                      textColor: fg,
+                                      borderColor: fg,
+                                      textSize: 14,
                                       radius: 10,
                                       onTap: onPressed,
                                     )
@@ -673,7 +1007,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                         style: TextStyle(
                                             decoration:
                                                 TextDecoration.underline,
-                                            color: Colors.white,
+                                            color: fg,
                                             fontSize: 12),
                                       )).marginOnly(top: 6)),
                             ]
@@ -686,7 +1020,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             child: IconButton(
               icon: Icon(
                 Icons.close,
-                color: Colors.white,
+                color: fg,
                 size: 20,
               ),
               onPressed: closeCard,
@@ -769,7 +1103,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
     bool isChattyMethod(String methodName) {
       switch (methodName) {
-        case kWindowBumpMouse: return true;
+        case kWindowBumpMouse:
+          return true;
       }
 
       return false;
@@ -778,7 +1113,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
       if (!isChattyMethod(call.method)) {
         debugPrint(
-          "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+            "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
       }
       if (call.method == kWindowMainWindowOnTop) {
         windowOnTop(null);
@@ -806,9 +1141,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           connToken: call.arguments['connToken'],
         );
       } else if (call.method == kWindowBumpMouse) {
-        return RdPlatformChannel.instance.bumpMouse(
-          dx: call.arguments['dx'],
-          dy: call.arguments['dy']);
+        return RdPlatformChannel.instance
+            .bumpMouse(dx: call.arguments['dx'], dy: call.arguments['dy']);
       } else if (call.method == kWindowEventMoveTabToNewWindow) {
         final args = call.arguments.split(',');
         int? windowId;
