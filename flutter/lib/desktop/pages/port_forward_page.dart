@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -92,28 +93,29 @@ class _PortForwardPageState extends State<PortForwardPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final colors = HomeColors.of(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: colors.canvas,
       body: FutureBuilder(future: () async {
         if (!widget.isRDP) {
           refreshTunnelConfig();
         }
       }(), builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done) {
-          return Container(
-            decoration: BoxDecoration(
-                border: Border.all(
-                    width: 20,
-                    color: Theme.of(context).scaffoldBackgroundColor)),
+          return Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 buildPrompt(context),
                 Flexible(
                   child: Container(
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.background,
-                        border: Border.all(width: 1, color: MyTheme.border)),
+                      color: colors.card,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(width: 1, color: colors.line),
+                    ),
                     child:
                         widget.isRDP ? buildRdp(context) : buildTunnel(context),
                   ),
@@ -128,30 +130,66 @@ class _PortForwardPageState extends State<PortForwardPage>
   }
 
   buildPrompt(BuildContext context) {
+    final colors = HomeColors.of(context);
     return Obx(() => Offstage(
           offstage: pfs.isEmpty && !widget.isRDP,
           child: Container(
-              height: 45,
-              color: const Color(0xFF007F00),
-              child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      translate('Listening ...'),
-                      style: const TextStyle(fontSize: 16, color: Colors.white),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: colors.card,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: colors.online.withOpacity(0.45)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: colors.online,
+                      shape: BoxShape.circle,
                     ),
-                    Text(
-                      translate('not_close_tcp_tip'),
-                      style: const TextStyle(
-                          fontSize: 10, color: Color(0xFFDDDDDD), height: 1.2),
-                    )
-                  ])).marginOnly(bottom: 8),
+                  ).marginOnly(right: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          translate('Listening ...'),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: colors.text,
+                          ),
+                        ),
+                        Text(
+                          translate('not_close_tcp_tip'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.muted,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )).marginOnly(bottom: 12),
         ));
   }
 
   buildTunnel(BuildContext context) {
+    final colors = HomeColors.of(context);
     text(String label) => Expanded(
-        child: Text(translate(label)).marginOnly(left: _kTextLeftMargin));
+        child: Text(
+          translate(label),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: colors.muted,
+          ),
+        ).marginOnly(left: _kTextLeftMargin));
 
     return Theme(
       data: Theme.of(context).copyWith(
@@ -163,15 +201,26 @@ class _PortForwardPageState extends State<PortForwardPage>
           itemBuilder: ((context, index) {
             if (index == 0) {
               return Container(
-                height: 25,
-                color: Theme.of(context).scaffoldBackgroundColor,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.field,
+                  border: Border(bottom: BorderSide(color: colors.line)),
+                ),
                 child: Row(children: [
                   text('Local Port'),
                   const SizedBox(width: _kColumn1Width),
                   text('Remote Host'),
                   text('Remote Port'),
                   SizedBox(
-                      width: _kColumn4Width, child: Text(translate('Action')))
+                      width: _kColumn4Width,
+                      child: Text(
+                        translate('Action'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.muted,
+                        ),
+                      ))
                 ]),
               );
             } else if (index == 1) {
@@ -184,6 +233,7 @@ class _PortForwardPageState extends State<PortForwardPage>
   }
 
   buildTunnelAddRow(BuildContext context) {
+    final colors = HomeColors.of(context);
     var portInputFormatter = [
       FilteringTextInputFormatter.allow(RegExp(
           r'^([0-9]|[1-9]\d|[1-9]\d{2}|[1-9]\d{3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5])$'))
@@ -191,20 +241,31 @@ class _PortForwardPageState extends State<PortForwardPage>
 
     return Container(
       height: _kRowHeight,
-      decoration:
-          BoxDecoration(color: Theme.of(context).colorScheme.background),
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border(bottom: BorderSide(color: colors.line)),
+      ),
       child: Row(children: [
         buildTunnelInputCell(context,
             controller: localPortController,
             inputFormatters: portInputFormatter),
-        const SizedBox(
-            width: _kColumn1Width, child: Icon(Icons.arrow_forward_sharp)),
+        SizedBox(
+            width: _kColumn1Width,
+            child: Icon(Icons.arrow_forward_rounded,
+                size: 18, color: colors.muted)),
         buildTunnelInputCell(context,
             controller: remoteHostController, hint: 'localhost'),
         buildTunnelInputCell(context,
             controller: remotePortController,
             inputFormatters: portInputFormatter),
         ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.accent,
+            foregroundColor: colors.onAccent,
+            elevation: 0,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
           onPressed: () async {
             int? localPort = int.tryParse(localPortController.text);
             int? remotePort = int.tryParse(remotePortController.text);
@@ -237,31 +298,48 @@ class _PortForwardPageState extends State<PortForwardPage>
       {required TextEditingController controller,
       List<TextInputFormatter>? inputFormatters,
       String? hint}) {
+    final colors = HomeColors.of(context);
     return Expanded(
       child: Padding(
           padding: const EdgeInsets.all(10.0),
           child: TextField(
               controller: controller,
               inputFormatters: inputFormatters,
+              style: TextStyle(color: colors.text, fontSize: 14),
               decoration: InputDecoration(
                 hintText: hint,
+                hintStyle: TextStyle(color: colors.muted),
+                filled: true,
+                fillColor: colors.field,
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: colors.line),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: colors.line),
+                ),
               )).workaroundFreezeLinuxMint()),
     );
   }
 
   Widget buildTunnelDataRow(BuildContext context, _PortForward pf, int index) {
+    final colors = HomeColors.of(context);
     text(String label) => Expanded(
-        child: Text(label, style: const TextStyle(fontSize: 20))
-            .marginOnly(left: _kTextLeftMargin));
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 15, color: colors.text),
+        ).marginOnly(left: _kTextLeftMargin));
 
     return Container(
       height: _kRowHeight,
       decoration: BoxDecoration(
-          color: index % 2 == 0
-              ? MyTheme.currentThemeMode() == ThemeMode.dark
-                  ? const Color(0xFF202020)
-                  : const Color(0xFFF4F5F6)
-              : Theme.of(context).colorScheme.background),
+        color: index % 2 == 0 ? colors.pill : colors.card,
+        border: Border(bottom: BorderSide(color: colors.line)),
+      ),
       child: Row(children: [
         text(pf.localPort.toString()),
         const SizedBox(width: _kColumn1Width),
@@ -270,7 +348,7 @@ class _PortForwardPageState extends State<PortForwardPage>
         SizedBox(
           width: _kColumn4Width,
           child: IconButton(
-            icon: const Icon(Icons.close),
+            icon: Icon(Icons.close_rounded, color: colors.muted, size: 18),
             onPressed: () async {
               await bind.sessionRemovePortForward(
                   sessionId: _ffi.sessionId, localPort: pf.localPort);
@@ -294,12 +372,20 @@ class _PortForwardPageState extends State<PortForwardPage>
   }
 
   buildRdp(BuildContext context) {
+    final colors = HomeColors.of(context);
     text1(String label) => Expanded(
-        child: Text(translate(label)).marginOnly(left: _kTextLeftMargin));
+        child: Text(
+          translate(label),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: colors.muted,
+          ),
+        ).marginOnly(left: _kTextLeftMargin));
     text2(String label) => Expanded(
             child: Text(
           label,
-          style: const TextStyle(fontSize: 20),
+          style: TextStyle(fontSize: 15, color: colors.text),
         ).marginOnly(left: _kTextLeftMargin));
     return Theme(
       data: Theme.of(context)
@@ -310,8 +396,11 @@ class _PortForwardPageState extends State<PortForwardPage>
           itemBuilder: ((context, index) {
             if (index == 0) {
               return Container(
-                height: 25,
-                color: Theme.of(context).scaffoldBackgroundColor,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.field,
+                  border: Border(bottom: BorderSide(color: colors.line)),
+                ),
                 child: Row(children: [
                   text1('Local Port'),
                   const SizedBox(width: _kColumn1Width),
@@ -322,8 +411,7 @@ class _PortForwardPageState extends State<PortForwardPage>
             } else {
               return Container(
                 height: _kRowHeight,
-                decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.background),
+                decoration: BoxDecoration(color: colors.card),
                 child: Row(children: [
                   Expanded(
                     child: Align(
@@ -331,6 +419,13 @@ class _PortForwardPageState extends State<PortForwardPage>
                       child: SizedBox(
                         width: 120,
                         child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: colors.accent,
+                            foregroundColor: colors.onAccent,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
                           onPressed: () =>
                               bind.sessionNewRdp(sessionId: _ffi.sessionId),
                           child: Text(
@@ -340,9 +435,10 @@ class _PortForwardPageState extends State<PortForwardPage>
                       ).marginOnly(left: 20),
                     ),
                   ),
-                  const SizedBox(
+                  SizedBox(
                       width: _kColumn1Width,
-                      child: Icon(Icons.arrow_forward_sharp)),
+                      child: Icon(Icons.arrow_forward_rounded,
+                          size: 18, color: colors.muted)),
                   text2('localhost'),
                   text2('RDP'),
                 ]),

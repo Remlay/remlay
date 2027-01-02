@@ -8,6 +8,7 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -730,13 +731,14 @@ class _TerminalTabPageState extends State<TerminalTabPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = HomeColors.of(context);
     final child = Scaffold(
-        backgroundColor: Theme.of(context).cardColor,
+        backgroundColor: colors.canvas,
         body: DesktopTab(
           controller: tabController,
           onWindowCloseButton: handleWindowCloseButton,
           tail: _buildAddButton(),
-          selectedBorderColor: MyTheme.accent,
+          selectedBorderColor: colors.accent,
           labelGetter: DesktopTab.tablabelGetter,
           tabMenuBuilder: (key) {
             final parsed = _parseTabKey(key);
@@ -751,7 +753,7 @@ class _TerminalTabPageState extends State<TerminalTabPage> {
             context,
             Container(
               decoration: BoxDecoration(
-                  border: Border.all(color: MyTheme.color(context).border!)),
+                  border: Border.all(color: colors.line)),
               child: child,
             ));
     return isMacOS || kUseCompatibleUiMode

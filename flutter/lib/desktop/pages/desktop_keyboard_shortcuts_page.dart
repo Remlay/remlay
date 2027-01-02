@@ -18,6 +18,7 @@
 // mobile shell at `mobile/pages/mobile_keyboard_shortcuts_page.dart`.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:get/get.dart';
 
 import '../../common.dart';
@@ -37,17 +38,29 @@ class _DesktopKeyboardShortcutsPageState
 
   @override
   Widget build(BuildContext context) {
-    final foregroundColor =
-        AppBarTheme.of(context).titleTextStyle?.color ?? Colors.white;
+    final colors = HomeColors.of(context);
     return Scaffold(
+      backgroundColor: colors.canvas,
       appBar: AppBar(
-        title: Text(translate('Keyboard shortcuts')),
+        backgroundColor: colors.canvas,
+        foregroundColor: colors.text,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Text(
+          translate('Keyboard shortcuts'),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            color: colors.text,
+          ),
+        ),
         actions: [
           TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: foregroundColor),
+            style: TextButton.styleFrom(foregroundColor: colors.text),
             onPressed: () =>
                 _bodyKey.currentState?.resetToDefaultsWithConfirm(),
-            icon: const Icon(Icons.restore),
+            icon: const Icon(Icons.restore_rounded, size: 18),
             label: Text(translate('Reset to defaults')),
           ).marginOnly(right: 12),
         ],

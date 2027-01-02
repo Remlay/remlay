@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -41,12 +42,13 @@ class _InstallPageState extends State<InstallPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = HomeColors.of(context);
     return DragToResizeArea(
       resizeEdgeSize: stateGlobal.resizeEdgeSize.value,
       enableResizeEdges: windowManagerEnableResizeEdges,
       child: Container(
         child: Scaffold(
-            backgroundColor: Theme.of(context).colorScheme.background,
+            backgroundColor: colors.canvas,
             body: DesktopTab(controller: tabController)),
       ),
     );
@@ -71,12 +73,6 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   final RxBool showProgress = false.obs;
   final RxBool btnEnabled = true.obs;
   final RxBool cancelEnabled = true.obs;
-
-  // todo move to theme.
-  final buttonStyle = OutlinedButton.styleFrom(
-    textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
-    padding: EdgeInsets.symmetric(vertical: 15, horizontal: 12),
-  );
 
   _InstallPageBodyState() {
     controller = TextEditingController(text: bind.installInstallPath());
@@ -155,33 +151,67 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   @override
   Widget build(BuildContext context) {
     final double em = 13;
-    final isDarkTheme = MyTheme.currentThemeMode() == ThemeMode.dark;
+    final colors = HomeColors.of(context);
+    final outlinedStyle = OutlinedButton.styleFrom(
+      foregroundColor: colors.text,
+      backgroundColor: colors.card,
+      side: BorderSide(color: colors.line),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 14),
+    );
+    final primaryStyle = ElevatedButton.styleFrom(
+      foregroundColor: colors.onAccent,
+      backgroundColor: colors.accent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
+    );
     return Scaffold(
-        backgroundColor: null,
+        backgroundColor: colors.canvas,
         body: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(translate('Installation'),
-                  style: Theme.of(context).textTheme.headlineMedium),
+              Text(
+                translate('Installation'),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: colors.text,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
               Row(
                 children: [
-                  Text('${translate('Installation Path')}:')
-                      .marginOnly(right: 10),
+                  Text(
+                    '${translate('Installation Path')}:',
+                    style: TextStyle(color: colors.muted),
+                  ).marginOnly(right: 10),
                   Expanded(
                     child: TextField(
                       controller: controller,
                       readOnly: true,
+                      style: TextStyle(color: colors.text),
                       decoration: InputDecoration(
+                        filled: true,
+                        fillColor: colors.field,
                         contentPadding: EdgeInsets.all(0.75 * em),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: colors.line),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: colors.line),
+                        ),
                       ),
                     ).workaroundFreezeLinuxMint().marginOnly(right: 10),
                   ),
                   Obx(
                     () => OutlinedButton.icon(
-                      icon: Icon(Icons.folder_outlined, size: 16),
+                      icon: const Icon(Icons.folder_outlined, size: 16),
                       onPressed: btnEnabled.value ? selectInstallPath : null,
-                      style: buttonStyle,
+                      style: outlinedStyle,
                       label: Text(translate('Change Path')),
                     ),
                   )
@@ -193,41 +223,48 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   .marginOnly(bottom: 7),
               Option(printer, label: 'Install {$appName} Printer'),
               Container(
-                  padding: EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: isDarkTheme
-                        ? Color.fromARGB(135, 87, 87, 90)
-                        : Colors.grey[100],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey),
+                    color: colors.card,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.line),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.info_outline_rounded, size: 32)
+                      Icon(Icons.info_outline_rounded,
+                              size: 28, color: colors.muted)
                           .marginOnly(right: 16),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(translate('agreement_tip'))
-                              .marginOnly(bottom: em),
-                          InkWell(
-                            hoverColor: Colors.transparent,
-                            onTap: () => launchUrlString(
-                                'https://github.com/Remlay/remlay#privacy'),
-                            child: Tooltip(
-                              message: 'https://github.com/Remlay/remlay#privacy',
-                              child: Row(children: [
-                                Icon(Icons.launch_outlined, size: 16)
-                                    .marginOnly(right: 5),
-                                Text(
-                                  translate('End-user license agreement'),
-                                  style: const TextStyle(
-                                      decoration: TextDecoration.underline),
-                                )
-                              ]),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              translate('agreement_tip'),
+                              style: TextStyle(color: colors.text),
+                            ).marginOnly(bottom: em),
+                            InkWell(
+                              hoverColor: Colors.transparent,
+                              onTap: () => launchUrlString(
+                                  'https://github.com/Remlay/remlay#privacy'),
+                              child: Tooltip(
+                                message:
+                                    'https://github.com/Remlay/remlay#privacy',
+                                child: Row(children: [
+                                  Icon(Icons.launch_outlined,
+                                          size: 16, color: colors.muted)
+                                      .marginOnly(right: 5),
+                                  Text(
+                                    translate('End-user license agreement'),
+                                    style: TextStyle(
+                                      color: colors.text,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  )
+                                ]),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       )
                     ],
                   )).marginSymmetric(vertical: 2 * em),
@@ -236,37 +273,41 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   Expanded(
                     // NOT use Offstage to wrap LinearProgressIndicator
                     child: Obx(() => showProgress.value
-                        ? LinearProgressIndicator().marginOnly(right: 10)
-                        : Offstage()),
+                        ? LinearProgressIndicator(
+                            color: colors.accent,
+                            backgroundColor: colors.field,
+                          ).marginOnly(right: 10)
+                        : const Offstage()),
                   ),
                   Obx(
                     () => OutlinedButton.icon(
-                      icon: Icon(Icons.close_rounded, size: 16),
+                      icon: const Icon(Icons.close_rounded, size: 16),
                       label: Text(translate('Cancel')),
                       onPressed: cancelEnabled.value
                           ? () => windowManager.close()
                           : null,
-                      style: buttonStyle,
+                      style: outlinedStyle,
                     ).marginOnly(right: 10),
                   ),
                   Obx(
                     () => ElevatedButton.icon(
-                      icon: Icon(Icons.done_rounded, size: 16),
+                      icon: const Icon(Icons.done_rounded, size: 16),
                       label: Text(translate('Accept and Install')),
                       onPressed: btnEnabled.value ? install : null,
-                      style: buttonStyle,
+                      style: primaryStyle,
                     ),
                   ),
                   Offstage(
                     offstage: bind.installShowRunWithoutInstall(),
                     child: Obx(
                       () => OutlinedButton.icon(
-                        icon: Icon(Icons.screen_share_outlined, size: 16),
+                        icon:
+                            const Icon(Icons.screen_share_outlined, size: 16),
                         label: Text(translate('Run without install')),
                         onPressed: btnEnabled.value
                             ? () => bind.installRunWithoutInstall()
                             : null,
-                        style: buttonStyle,
+                        style: outlinedStyle,
                       ).marginOnly(left: 10),
                     ),
                   ),

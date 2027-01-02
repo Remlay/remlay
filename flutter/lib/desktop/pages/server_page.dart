@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/cm_file_model.dart';
@@ -93,8 +94,9 @@ class _DesktopServerPageState extends State<DesktopServerPage>
       ],
       child: Consumer<ServerModel>(
         builder: (context, serverModel, child) {
+          final colors = HomeColors.of(context);
           final body = Scaffold(
-            backgroundColor: Theme.of(context).colorScheme.background,
+            backgroundColor: colors.canvas,
             body: ConnectionManager(),
           );
           return isLinux
@@ -103,8 +105,7 @@ class _DesktopServerPageState extends State<DesktopServerPage>
                   context,
                   Container(
                     decoration: BoxDecoration(
-                        border:
-                            Border.all(color: MyTheme.color(context).border!)),
+                        border: Border.all(color: colors.line)),
                     child: body,
                   ));
         },
@@ -204,7 +205,7 @@ class ConnectionManagerState extends State<ConnectionManager>
               showClose: true,
               onWindowCloseButton: handleWindowCloseButton,
               controller: serverModel.tabController,
-              selectedBorderColor: MyTheme.accent,
+              selectedBorderColor: HomeColors.of(context).accent,
               maxLabelWidth: 100,
               tail: null, //buildScrollJumper(),
               tabBuilder: (key, icon, label, themeConf) {
@@ -267,7 +268,7 @@ class ConnectionManagerState extends State<ConnectionManager>
                                   ))),
                   ]);
                   return Container(
-                    color: Theme.of(context).scaffoldBackgroundColor,
+                    color: HomeColors.of(context).canvas,
                     child: row,
                   );
                 },
@@ -306,7 +307,7 @@ class ConnectionManagerState extends State<ConnectionManager>
                 windowManager.startDragging();
               },
               child: Container(
-                color: Theme.of(context).colorScheme.background,
+                color: HomeColors.of(context).canvas,
               ),
             ),
           ),
@@ -627,17 +628,19 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   Widget buildPermissionIcon(bool enabled, IconData iconData,
       Function(bool)? onTap, String tooltipText,
       {required bool canModify}) {
+    final colors = HomeColors.of(context);
     return Tooltip(
       message: "$tooltipText: ${enabled ? "ON" : "OFF"}",
       waitDuration: Duration.zero,
       child: Container(
         decoration: BoxDecoration(
           color: enabled
-              ? (canModify ? MyTheme.accent : MyTheme.accent.withOpacity(0.6))
-              : Colors.grey[700],
+              ? (canModify ? colors.accent : colors.accent.withOpacity(0.6))
+              : colors.field,
           borderRadius: BorderRadius.circular(10.0),
+          border: enabled ? null : Border.all(color: colors.line),
         ),
-        padding: EdgeInsets.all(8.0),
+        padding: const EdgeInsets.all(8.0),
         child: InkWell(
           onTap: canModify
               ? () =>
@@ -649,7 +652,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
               Expanded(
                 child: Icon(
                   iconData,
-                  color: Colors.white,
+                  color: enabled ? colors.onAccent : colors.muted,
                 ),
               ),
             ],
@@ -661,6 +664,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = HomeColors.of(context);
     final crossAxisCount = 4;
     final spacing = 10.0;
     final canModifyPermission =
@@ -669,19 +673,12 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
     return Container(
       width: double.infinity,
       height: 160.0,
-      margin: EdgeInsets.all(5.0),
-      padding: EdgeInsets.all(5.0),
+      margin: const EdgeInsets.all(5.0),
+      padding: const EdgeInsets.all(5.0),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10.0),
-        color: Theme.of(context).colorScheme.background,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            spreadRadius: 1,
-            blurRadius: 1,
-            offset: Offset(0, 1.5),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(12.0),
+        color: colors.card,
+        border: Border.all(color: colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1261,18 +1258,21 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
   }
 
   Widget generateCard(Widget child) {
+    final colors = HomeColors.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.all(
-          Radius.circular(15.0),
+        color: colors.card,
+        borderRadius: const BorderRadius.all(
+          Radius.circular(12.0),
         ),
+        border: Border.all(color: colors.line),
       ),
       child: child,
     );
   }
 
   iconLabel(CmFileLog item) {
+    final colors = HomeColors.of(context);
     switch (item.action) {
       case CmFileAction.none:
         return Container();
@@ -1284,32 +1284,41 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
               angle: item.action == CmFileAction.remoteToLocal ? 0 : pi,
               child: SvgPicture.asset(
                 "assets/arrow.svg",
-                colorFilter: svgColor(Theme.of(context).tabBarTheme.labelColor),
+                colorFilter: svgColor(colors.muted),
               ),
             ),
-            Text(item.action == CmFileAction.remoteToLocal
-                ? translate('Send')
-                : translate('Receive'))
+            Text(
+              item.action == CmFileAction.remoteToLocal
+                  ? translate('Send')
+                  : translate('Receive'),
+              style: TextStyle(color: colors.muted, fontSize: 12),
+            )
           ],
         );
       case CmFileAction.remove:
         return Column(
           children: [
             Icon(
-              Icons.delete,
-              color: Theme.of(context).tabBarTheme.labelColor,
+              Icons.delete_outline_rounded,
+              color: colors.muted,
             ),
-            Text(translate('Delete'))
+            Text(
+              translate('Delete'),
+              style: TextStyle(color: colors.muted, fontSize: 12),
+            )
           ],
         );
       case CmFileAction.createDir:
         return Column(
           children: [
             Icon(
-              Icons.create_new_folder,
-              color: Theme.of(context).tabBarTheme.labelColor,
+              Icons.create_new_folder_outlined,
+              color: colors.muted,
             ),
-            Text(translate('Create Folder'))
+            Text(
+              translate('Create Folder'),
+              style: TextStyle(color: colors.muted, fontSize: 12),
+            )
           ],
         );
       case CmFileAction.rename:
@@ -1317,9 +1326,12 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
           children: [
             Icon(
               Icons.drive_file_move_outlined,
-              color: Theme.of(context).tabBarTheme.labelColor,
+              color: colors.muted,
             ),
-            Text(translate('Rename'))
+            Text(
+              translate('Rename'),
+              style: TextStyle(color: colors.muted, fontSize: 12),
+            )
           ],
         );
     }
