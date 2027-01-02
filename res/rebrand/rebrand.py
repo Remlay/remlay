@@ -95,6 +95,7 @@ PROTECT = [
     r"(?<![\w/])rustdesk/rustdesk(?![\w/])",
     r"rustdesk/pty_based_[\d.]+",
     r"rustdesk-patches",
+    r"\bubuntu18\.04-rustdesk\b",  # run-on-arch Dockerfile identifier
     r"ko-fi\.com/rustdesk",
     r"reddit\.com/r/rustdesk\S*",
     r"[\w.-]*rustdesk\.com[^\s\"'<>)\]]*",
@@ -274,6 +275,11 @@ def rebrand_text(text, path):
 
 
 def rebrand_line(line, path):
+    """Rebrand a line while preserving upstream identifiers and comments.
+
+    >>> rebrand_line("distro: ubuntu18.04-rustdesk,", ".github/workflows/flutter-build.yml")
+    'distro: ubuntu18.04-rustdesk,'
+    """
     if not ANY_RE.search(line):
         return line
     cut = comment_start(line, path)
