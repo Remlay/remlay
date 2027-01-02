@@ -217,30 +217,23 @@ class Peers extends ChangeNotifier {
   }
 
   void _updateOnlineState(Map<String, dynamic> evt) {
-    int changedCount = 0;
-    evt['onlines'].split(',').forEach((online) {
-      for (var i = 0; i < peers.length; i++) {
-        if (peers[i].id == online) {
-          if (!peers[i].online) {
-            changedCount += 1;
-            peers[i].online = true;
-          }
-        }
+    if (peers.isEmpty) return;
+    final onlineIds = (evt['onlines'] as String).split(',').toSet();
+    final offlineIds = (evt['offlines'] as String).split(',').toSet();
+    var changed = false;
+    for (final peer in peers) {
+      if (!peer.online && onlineIds.contains(peer.id)) {
+        peer.online = true;
+        changed = true;
       }
-    });
-
-    evt['offlines'].split(',').forEach((offline) {
-      for (var i = 0; i < peers.length; i++) {
-        if (peers[i].id == offline) {
-          if (peers[i].online) {
-            changedCount += 1;
-            peers[i].online = false;
-          }
-        }
+      // Preserve the old two-pass ordering if an ID occurs in both lists.
+      if (peer.online && offlineIds.contains(peer.id)) {
+        peer.online = false;
+        changed = true;
       }
-    });
+    }
 
-    if (changedCount > 0) {
+    if (changed) {
       event = UpdateEvent.online;
       notifyListeners();
     }
