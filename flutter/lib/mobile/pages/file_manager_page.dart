@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_breadcrumb/flutter_breadcrumb.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/models/file_model.dart';
 import 'package:get/get.dart';
 import 'package:toggle_switch/toggle_switch.dart';
@@ -270,7 +271,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
   }
 
   @override
-  Widget build(BuildContext context) => WillPopScope(
+  Widget build(BuildContext context) {
+    final colors = HomeColors.of(context);
+    return WillPopScope(
       onWillPop: () async {
         if (selectMode.value != SelectMode.none) {
           selectMode.value = SelectMode.none;
@@ -281,29 +284,34 @@ class _FileManagerPageState extends State<FileManagerPage> {
         return false;
       },
       child: Scaffold(
-        // backgroundColor: MyTheme.grayBg,
+        backgroundColor: colors.canvas,
         appBar: AppBar(
+          backgroundColor: colors.canvas,
+          foregroundColor: colors.text,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
           leading: Row(children: [
             IconButton(
-                icon: Icon(Icons.close),
+                icon: const Icon(Icons.close_rounded),
                 onPressed: () => clientClose(gFFI.sessionId, gFFI)),
           ]),
           centerTitle: true,
           title: ToggleSwitch(
             initialLabelIndex: showLocal ? 0 : 1,
-            activeBgColor: [MyTheme.idColor],
-            inactiveBgColor: Theme.of(context).brightness == Brightness.light
-                ? MyTheme.grayBg
-                : null,
-            inactiveFgColor: Theme.of(context).brightness == Brightness.light
-                ? Colors.black54
-                : null,
+            cornerRadius: 20.0,
+            activeBgColor: [colors.accent],
+            activeFgColor: colors.onAccent,
+            inactiveBgColor: colors.card,
+            inactiveFgColor: colors.muted,
+            borderColor: [colors.line],
+            borderWidth: 0.8,
             totalSwitches: 2,
             minWidth: 100,
-            fontSize: 15,
-            iconSize: 18,
+            fontSize: 14,
+            iconSize: 17,
             labels: [translate("Local"), translate("Remote")],
-            icons: [Icons.phone_android_sharp, Icons.screen_share],
+            icons: [Icons.phone_android_rounded, Icons.screen_share_rounded],
             onToggle: (index) {
               final current = showLocal ? 0 : 1;
               if (index != current) {
@@ -488,7 +496,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
                 selectMode: selectMode,
               ),
         bottomSheet: bottomSheet(),
-      ));
+      ),
+    );
+  }
 
   Widget? bottomSheet() {
     return Obx(() {

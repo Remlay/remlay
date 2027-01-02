@@ -34,8 +34,21 @@ class _ScanPageState extends State<ScanPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF141416),
       appBar: AppBar(
-        title: const Text('Scan QR'),
+        backgroundColor: const Color(0xFF141416),
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Text(
+          translate('Scan QR'),
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+          ),
+        ),
         actions: [
           _buildImagePickerButton(),
           _buildFlashToggleButton(),
@@ -49,16 +62,16 @@ class _ScanPageState extends State<ScanPage> {
   Widget _buildQrView(BuildContext context) {
     var scanArea = MediaQuery.of(context).size.width < 400 ||
             MediaQuery.of(context).size.height < 400
-        ? 150.0
-        : 300.0;
+        ? 180.0
+        : 280.0;
     return QRView(
       key: qrKey,
       onQRViewCreated: _onQRViewCreated,
       overlay: QrScannerOverlayShape(
-        borderColor: Colors.red,
-        borderRadius: 10,
-        borderLength: 30,
-        borderWidth: 10,
+        borderColor: const Color(0xFF34D399),
+        borderRadius: 16,
+        borderLength: 28,
+        borderWidth: 6,
         cutOutSize: scanArea,
       ),
       onPermissionSet: (ctrl, p) => _onPermissionSet(context, ctrl, p),
@@ -111,17 +124,17 @@ class _ScanPageState extends State<ScanPage> {
   Widget _buildImagePickerButton() {
     return IconButton(
       color: Colors.white,
-      icon: Icon(Icons.image_search),
-      iconSize: 32.0,
+      icon: const Icon(Icons.image_search_rounded),
+      iconSize: 22.0,
       onPressed: _pickImage,
     );
   }
 
   Widget _buildFlashToggleButton() {
     return IconButton(
-      color: Colors.yellow,
-      icon: Icon(Icons.flash_on),
-      iconSize: 32.0,
+      color: Colors.white,
+      icon: const Icon(Icons.flash_on_rounded),
+      iconSize: 22.0,
       onPressed: () async {
         await controller?.toggleFlash();
       },
@@ -131,8 +144,8 @@ class _ScanPageState extends State<ScanPage> {
   Widget _buildCameraSwitchButton() {
     return IconButton(
       color: Colors.white,
-      icon: Icon(Icons.switch_camera),
-      iconSize: 32.0,
+      icon: const Icon(Icons.cameraswitch_rounded),
+      iconSize: 22.0,
       onPressed: () async {
         await controller?.flipCamera();
       },

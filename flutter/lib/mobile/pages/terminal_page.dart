@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 import 'package:flutter_hbb/models/input_modifier_utils.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -421,9 +422,10 @@ class _TerminalPageState extends State<TerminalPage>
   }
 
   Widget buildBody() {
+    final colors = HomeColors.of(context);
     final scaffold = Scaffold(
       resizeToAvoidBottomInset: false, // Disable automatic layout adjustment; manually control UI updates to prevent flickering when the keyboard shows/hides
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: colors.canvas,
       body: Stack(
         children: [
           Positioned.fill(

@@ -19,6 +19,7 @@
 // requirement as an in-page hint instead of disabling the Edit button.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/desktop/widgets/home_colors.dart';
 
 import '../../common.dart';
 import '../../common/widgets/keyboard_shortcuts/page_body.dart';
@@ -37,16 +38,29 @@ class _MobileKeyboardShortcutsPageState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = HomeColors.of(context);
     return Scaffold(
+      backgroundColor: colors.canvas,
       appBar: AppBar(
-        title: Text(translate('Keyboard shortcuts')),
+        backgroundColor: colors.canvas,
+        foregroundColor: colors.text,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Text(
+          translate('Keyboard shortcuts'),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            color: colors.text,
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: translate('Reset to defaults'),
             onPressed: () =>
                 _bodyKey.currentState?.resetToDefaultsWithConfirm(),
-            icon: const Icon(Icons.restore),
+            icon: const Icon(Icons.restore_rounded),
           ),
         ],
       ),
@@ -54,7 +68,7 @@ class _MobileKeyboardShortcutsPageState
         key: _bodyKey,
         compact: false,
         editButtonHint: translate('shortcut-mobile-physical-keyboard-tip'),
-        headerBanner: _PhysicalKeyboardHintBanner(theme: theme),
+        headerBanner: const _PhysicalKeyboardHintBanner(),
       ),
     );
   }
@@ -64,28 +78,31 @@ class _MobileKeyboardShortcutsPageState
 /// reliably detect whether a physical keyboard is attached, so instead of
 /// disabling the Edit button we surface the requirement up front.
 class _PhysicalKeyboardHintBanner extends StatelessWidget {
-  final ThemeData theme;
-  const _PhysicalKeyboardHintBanner({required this.theme});
+  const _PhysicalKeyboardHintBanner();
 
   @override
   Widget build(BuildContext context) {
-    final color = theme.colorScheme.primary.withOpacity(0.08);
+    final colors = HomeColors.of(context);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(8),
+        color: colors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.line, width: 0.8),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline,
-              size: 18, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
+          Icon(Icons.info_outline_rounded, size: 18, color: colors.muted),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               translate('shortcut-mobile-physical-keyboard-tip'),
-              style: TextStyle(color: theme.colorScheme.onSurface),
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: colors.muted,
+              ),
             ),
           ),
         ],
