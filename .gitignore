@@ -17,6 +17,8 @@ cert.pfx
 *png
 *svg
 *jpg
+!docs/images/
+!docs/images/*
 sciter.dll
 **pdb
 src/bridge_generated.rs

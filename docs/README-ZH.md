@@ -14,6 +14,23 @@ Remlay 是一款对接自建服务器的远程桌面客户端，支持 Windows�
 > [!Caution]
 > Remlay 是远程控制工具。未经设备所有者同意而接入设备属于违法行为，也违背本项目的初衷。
 
+## 界面预览
+
+<table>
+  <tr>
+    <th align="center">桌面端</th>
+    <th align="center">移动端</th>
+  </tr>
+  <tr>
+    <td align="center" width="74%">
+      <img src="images/desktop.png" alt="Remlay 桌面端" width="100%">
+    </td>
+    <td align="center" width="26%">
+      <img src="images/mobile.jpg" alt="Remlay 移动端" width="100%">
+    </td>
+  </tr>
+</table>
+
 ## 与 RustDesk 的区别
 
 - 系统可见之处均为 Remlay（可执行文件、安装包、服务、包标识与 D-Bus 名称、`remlay://`

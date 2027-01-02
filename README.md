@@ -16,6 +16,23 @@ console and a browser client, is [remlay-server](https://github.com/Remlay/remla
 > Remlay is a remote control tool. Using it to reach devices without their
 > owner's consent is illegal and against the purpose of this project.
 
+## Screenshots
+
+<table>
+  <tr>
+    <th align="center">Desktop</th>
+    <th align="center">Mobile</th>
+  </tr>
+  <tr>
+    <td align="center" width="74%">
+      <img src="docs/images/desktop.png" alt="Remlay Desktop" width="100%">
+    </td>
+    <td align="center" width="26%">
+      <img src="docs/images/mobile.jpg" alt="Remlay Mobile" width="100%">
+    </td>
+  </tr>
+</table>
+
 ## What is different from RustDesk
 
 - The app is named Remlay everywhere the system sees it (executable, packages,
